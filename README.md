@@ -3,7 +3,7 @@
 The original text is in [description.md](description.md). This file gives
 the same steps as terminal commands.
 
-- Status: tested from a clean playground on 2026-12-02. Part A: all 3 checks
+- Status: completed on 2026-12-02. Tested from a clean playground. Part A: all 3 checks
   passed. Part B: all steps work (it has no checks).
 - Page: https://labs.iximiuz.com/tutorials/introduction-to-build-pipelines-cs406bkk26-1927ae7c
 - Checks: 3 (create `main.go`, make Go 1.27.3 available, build succeeds)
