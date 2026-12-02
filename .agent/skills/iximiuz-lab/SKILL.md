@@ -128,9 +128,10 @@ each item.
 - Two kinds of branch:
   - `main`: this project (the notes and this skill). No app code.
   - One branch for each item, named as the item folder path, for example
-    `01_build_systems/03_your_first_build_pipeline`. It holds only the app
-    code that the item made in the lab, in `app/` (`app/main.go`,
-    `app/app.rb`, ...). Jenkins jobs clone it and run `cd app`.
+    `01_build_systems/03_your_first_build_pipeline`. It holds, at the
+    root, the app code that the item made in the lab (`main.go`,
+    `app.rb`, ...) and a copy of the item README as `README.md`. It has no
+    notes folders. Jenkins jobs clone it and build at the root.
 - Each item branch starts from the branch of the item before it, so the
   code grows from item to item. The first item branch is an orphan branch
   (no notes history).
@@ -141,7 +142,8 @@ each item.
 - To start an item, in the work folder:
   `git switch -c NEW_BRANCH` (from the branch of the item before it).
 - When the item is done (step 7), in the work folder: copy the code that
-  the item made in the lab into `app/` (with the text from its README),
+  the item made in the lab to the root (with the text from its README),
+  copy the item README to `README.md`,
   check that it builds (`go` is installed with mise), commit, and push the
   branch.
 - Notes go to `main` in the main folder: commit, then push.
