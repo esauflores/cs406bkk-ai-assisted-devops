@@ -72,5 +72,5 @@ You can also use the **IDE** tab. It is a code editor for the same machine.
 | 01 Build Systems | [01 Understanding Build Fundamentals](01_build_systems/01_understanding_build_fundamentals/README.md) | Tutorial | [branch](https://github.com/esauflores/cs406bkk-ai-assisted-devops/tree/01_build_systems/01_understanding_build_fundamentals) | Completed (3/3 checks) |
 | 01 Build Systems | [02 Introduction to the build process](01_build_systems/02_introduction_to_the_build_process/README.md) | Challenge | [branch](https://github.com/esauflores/cs406bkk-ai-assisted-devops/tree/01_build_systems/02_introduction_to_the_build_process) | Solved (7/7 checks) |
 | 01 Build Systems | [03 Your First Build Pipeline](01_build_systems/03_your_first_build_pipeline/README.md) | Tutorial | [branch](https://github.com/esauflores/cs406bkk-ai-assisted-devops/tree/01_build_systems/03_your_first_build_pipeline) | Tested (1/1 check); COMPLETE is for the user |
-| 01 Build Systems | 04 Build Pipeline As a Code | Tutorial | | Next |
-| 01 Build Systems | 05 Unit Testing | Tutorial | | To do |
+| 01 Build Systems | [04 Build Pipeline As a Code](01_build_systems/04_build_pipeline_as_a_code/README.md) | Tutorial | [branch](https://github.com/esauflores/cs406bkk-ai-assisted-devops/tree/01_build_systems/04_build_pipeline_as_a_code) | Tested (1/1 check); COMPLETE is for the user |
+| 01 Build Systems | 05 Unit Testing | Tutorial | | Next |
