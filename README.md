@@ -1,26 +1,31 @@
-# Understanding Build Fundamentals (tutorial)
+# Introduction to the build process (challenge)
 
 The original text is in [description.md](description.md). This file gives
-the same steps as terminal commands.
+the steps as terminal commands.
 
-- Status: tested from a clean playground on 2026-12-02. Part A: all 3 checks
-  passed. Part B: all steps work (it has no checks).
-- Page: https://labs.iximiuz.com/tutorials/introduction-to-build-pipelines-cs406bkk26-1927ae7c
-- Checks: 3 (create `main.go`, make Go 1.27.3 available, build succeeds)
+- Status: solved on 2026-12-02. All 7 checks passed (4 core, 3 stretch).
+  `main.go` is on `main` in
+  https://github.com/esauflores/cs406bkk-ai-assisted-devops.
+- Page: https://labs.iximiuz.com/challenges/introduction-to-builds-cs406bkk26-ca4c9807
+- Difficulty: Easy
+- Core checks (4): `verify_main`, `verify_golang`, `verify_build`, `verify_run`
+- Stretch checks (3): `verify_stretch_arm64`, `verify_stretch_stripped`,
+  `verify_stretch_ruby`. Do one or more of them. Together they give 12 points.
+- Code review: not active for this challenge. A direct commit to `main` is
+  permitted.
 
-This tutorial compares two workflows:
+This challenge repeats Part A of
+[Understanding Build Fundamentals](../01_understanding_build_fundamentals/README.md).
+The source code is different: `handler` also sets the `Content-Type` header.
 
-- A compiled language (Go). A build step makes a binary. The binary is the
-  artifact.
-- An interpreted language (Ruby). There is no build step. The source code is
-  the artifact.
+## Before you start
 
-## Part A: Build a Go application
+1. Open the challenge page and click **START SOLVING**.
+2. Open the terminal tab in the playground.
 
-### Step 1: Create the source file
+## Core tasks
 
-The tutorial uses the **IDE** tab to create the `app` folder and `main.go`.
-You can also use the terminal. Create the folder and the file:
+### Step 1: Create main.go in ~/app
 
 ```sh
 mkdir -p ~/app
@@ -46,6 +51,8 @@ func handler(w http.ResponseWriter, r *http.Request) {
 
     jsonOutput, _ := json.Marshal(simple)
 
+    w.Header().Set("Content-Type", "application/json")
+
     fmt.Fprintln(w, string(jsonOutput))
 }
 
@@ -57,58 +64,37 @@ func main() {
 EOF
 ```
 
-Check 1 (`verify_main`, "Waiting for the main.go to be created...") turns
-green. Check 2 (`verify_golang`) also turns green now. It looks for Go in
-`/usr/local/go`, not in your `PATH`.
+Check `verify_main` turns green.
 
-### Step 2: Try to build
-
-```sh
-go build -o main main.go
-```
-
-The build fails:
-
-```text
--bash: go: command not found
-```
-
-This failure is expected. The Go compiler is on the machine, at
-`/usr/local/go`, but its folder is not in your `PATH`. To see this, run
-`command -v go`. It prints nothing.
-
-### Step 3: Add Go to your PATH
+### Step 2: Make Go available
 
 ```sh
 export PATH=/usr/local/go/bin:$PATH
 go version
 ```
 
-Expected output:
+Expected output: `go version go1.27.3 linux/amd64`. Check `verify_golang`
+turns green.
 
-```text
-go version go1.27.3 linux/amd64
-```
-
-Note: `export` changes only the current shell. A new terminal tab does not
-have this change. To keep it, add the `export` line to `~/.bashrc`.
-
-### Step 4: Build again
+### Step 3: Build
 
 ```sh
-go build -o main main.go
+cd ~/app
+go build main.go
 ls -l main
 ```
 
-The build succeeds and makes the file `main` (about 9.8 MB). Check 3
-(`verify_build`, "Waiting for the build to succeed...") turns green.
+The build makes the binary `~/app/main`. Check `verify_build` turns green.
 
-### Step 5: Run the application
+Caution: keep the native binary at `~/app/main`. The checks `verify_build`
+and `verify_run` look for it. Give each stretch binary its own name.
 
-Start the server in the background, then send a request to it:
+### Step 4: Run
 
 ```sh
+cd ~/app
 ./main &
+sleep 1
 curl localhost:4444
 ```
 
@@ -119,50 +105,82 @@ Server started on port 4444
 {"Name":"Hello","Description":"World","Url":"localhost:4444"}
 ```
 
-You can also open the **App** tab to see the same JSON.
-
-To stop the server, run `kill %1`, or run `./main` without `&` and push
-`Ctrl+C`.
-
-### Step 6: Look at the binary
+Look at the headers too:
 
 ```sh
-file ./main
+curl -si localhost:4444
 ```
 
-Output:
+The headers include `Content-Type: application/json`. This comes from the
+`w.Header().Set(...)` line. The tutorial version, without this line, sends
+`Content-Type: text/plain; charset=utf-8`.
+
+Keep the server running until check `verify_run` turns green. To stop the
+server, run `kill %1`.
+
+## Stretch tasks
+
+The checks look for an exact file name in `~/app`. The hint in the
+description gives the test that each check does.
+
+| Check | File | Test |
+|---|---|---|
+| `verify_stretch_arm64` | `~/app/main-arm64` | `file ./main-arm64 \| grep -q aarch64` |
+| `verify_stretch_stripped` | `~/app/main-stripped` | `file ./main-stripped \| grep -q 'stripped$'` |
+| `verify_stretch_ruby` | `~/app/app.rb` | `grep -q sinatra ~/app/app.rb` |
+
+### Stretch A: Cross-compile for ARM64
+
+```sh
+cd ~/app
+GOOS=linux GOARCH=arm64 go build -o main-arm64 main.go
+file ./main ./main-arm64
+```
+
+Output (shortened):
 
 ```text
-./main: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), dynamically
-linked, interpreter /lib64/ld-linux-x86-64.so.2, Go BuildID=..., with
-debug_info, not stripped
+./main:       ELF 64-bit LSB executable, x86-64, ... dynamically linked ... not stripped
+./main-arm64: ELF 64-bit LSB executable, ARM aarch64, ... statically linked ... not stripped
 ```
 
-What the fields mean:
+Compare the two lines of output. Questions:
 
-- **ELF 64-bit LSB executable, x86-64**: a Linux program for 64-bit Intel
-  and AMD CPUs.
-- **dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2**: the
-  program loads some system libraries (libc) when it starts. The `net`
-  package causes this. To make a static binary, build with
-  `CGO_ENABLED=0 go build -o main main.go`.
-- **with debug_info, not stripped**: the file keeps its symbol and debug
-  data. A stripped binary is smaller, but it is harder to debug. To strip
-  it, build with `go build -ldflags="-s -w" -o main main.go`.
+- What changed?
+- What did not change?
 
-The binary is the artifact. You can copy only this file to another Linux
-machine with the same CPU type, and it runs. That machine does not need Go
-or the source code.
+### Stretch B: Strip the binary
 
-## Part B: Run the same application in Ruby
+```sh
+cd ~/app
+go build -ldflags='-s -w' -o main-stripped main.go
+file ./main-stripped
+du -b ./main ./main-stripped
+```
 
-This part has no checks.
+Output (shortened):
 
-### Step 1: Create the source file
+```text
+./main-stripped: ELF 64-bit LSB executable, x86-64, ... dynamically linked ... stripped
+9789554 ./main
+6643975 ./main-stripped
+```
+
+The stripped binary is about 32% smaller.
+
+Questions:
+
+- Why is the size difference what it is?
+- What did you lose when you removed the symbol table and debug data?
+
+### Stretch C: Write the app in Ruby
+
+Create the file:
 
 ```sh
 cd ~/app
 cat > app.rb <<'EOF'
+#!/usr/bin/env ruby
 require 'sinatra'
 require 'json'
 
@@ -173,17 +191,16 @@ set :environment, 'development'
 get '/' do
   content_type :json
 
-  { name: 'Hello',
-    description: 'World',
-    Url: request.url }.to_json
+  { Name: 'Hello',
+    Description: 'World',
+    Url: request.host_with_port }.to_json
 end
 EOF
 ```
 
-### Step 2: Install Ruby and the libraries
+The keys and the `Url` value make the same JSON as the Go app.
 
-The three commands are in one `&&` chain. Each command starts only after
-the one before it ends without an error. This takes about 1 to 2 minutes.
+Install Ruby and the gems:
 
 ```sh
 sudo apt-get update && \
@@ -191,89 +208,28 @@ sudo apt-get update && \
   sudo gem install --no-document sinatra json rackup
 ```
 
-At the end, `gem` prints a line like `9 gems installed`.
-
 Caution: do not type the next command while `apt` runs. The terminal can
 lose text that you type while a command runs.
-
-### Step 3: Run the application
 
 Caution: the Go server also uses port 4444. Stop it before you start the
 Ruby server:
 
 ```sh
 kill %1
-```
-
-Then start the Ruby server:
-
-```sh
-ruby app.rb
-```
-
-The server runs in the foreground. It prints log lines from WEBrick and
-Sinatra, with the port 4444.
-
-Open the **App** tab. It shows:
-
-```text
-{"name":"Hello","description":"World","Url":"https://<play-id>-<suffix>.node-<region>.iximiuz.com/"}
-```
-
-This JSON is different from the Go app in two ways:
-
-- The keys `name` and `description` are in lowercase. The Go app sends
-  `Name` and `Description`, because Go uses the names of the struct fields.
-- `Url` is the full URL of the request. The Go app sends only the host
-  (`r.Host`). The Ruby app sends `request.url`. The App tab goes through the
-  public URL of the playground, so that URL shows.
-
-To stop the server, push `Ctrl+C`.
-
-### Step 4: Run the script without the `ruby` command
-
-Add a shebang line at the top of `app.rb`:
-
-```sh
-sed -i '1i #!/usr/bin/env ruby' app.rb
-head -1 app.rb
-```
-
-Expected output:
-
-```text
-#!/usr/bin/env ruby
-```
-
-Make the file executable and run it:
-
-```sh
 chmod +x app.rb
 ./app.rb
 ```
 
-The server starts on port 4444, as in step 3. The **App** tab shows the same
-JSON. To stop the server, push `Ctrl+C`.
+Question: what must you install to run the Go binary, and what must you
+install to run the Ruby script?
 
-The shebang tells Linux which interpreter runs the file. `/usr/bin/env ruby`
-finds `ruby` in your `PATH`. This is better than `/usr/bin/ruby`, because
-Ruby is not always in `/usr/bin`.
+## GitHub repository
 
-## Summary
+The course uses one repository for all the work. Create it now:
 
-| | Go | Ruby |
-|---|---|---|
-| Build step | Yes (`go build`) | No |
-| Artifact | The binary `main` | The source file `app.rb` |
-| Needed on the target machine | Only the binary (and libc, if it is dynamically linked) | Ruby, plus the gems `sinatra`, `json` and `rackup` |
-| Run command | `./main` | `ruby app.rb` or `./app.rb` |
+1. Create a repository on GitHub, for example
+   `harbour-space-cs406bkk26-devops`.
+2. Commit `main.go` to the `main` branch and push it.
 
-## Questions for your agent
-
-- Why does `go build` make a program that runs without Go, when
-  `ruby app.rb` needs Ruby?
-- What does "statically linked" mean? When is it better than "dynamically
-  linked"?
-- Why is `#!/usr/bin/env ruby` better than `#!/usr/bin/ruby`?
-- What is the operational difference between a deploy of a compiled
-  language and a deploy of an interpreted language?
+From the next challenge, use a branch and a pull request for each challenge.
+See "Submission workflow" in [description.md](description.md).

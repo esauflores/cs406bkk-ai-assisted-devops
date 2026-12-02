@@ -9,7 +9,7 @@ set :environment, 'development'
 get '/' do
   content_type :json
 
-  { name: 'Hello',
-    description: 'World',
-    Url: request.url }.to_json
+  { Name: 'Hello',
+    Description: 'World',
+    Url: request.host_with_port }.to_json
 end
