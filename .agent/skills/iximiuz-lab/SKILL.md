@@ -183,6 +183,13 @@ each item.
   check that it builds (`go` is installed with mise), commit, and push the
   branch.
 - Notes go to `main` in the main folder: commit, then push.
+- Commits: before you commit, show the user the list of proposed commits
+  (branch, message, files), with one topic in each commit. Then apply
+  them. Also update the root `README.md` index (status and branch link)
+  and the status line of each changed item README, on `main` and on the
+  item branch.
+- In the main folder, branch names are also folder names: use
+  `refs/heads/BRANCH` or `--` in git commands.
 - Open a pull request or merge into `main` only when the user asks.
 - When an item asks for a new repository, propose a name to the user and
   wait for their OK. Then create it with `gh repo create NAME --public`.
