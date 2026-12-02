@@ -131,9 +131,9 @@ blocks.
   every command for that tab.
 - **Sign in**: user `admin`, password `admin` (set by JCasC in the
   playground).
-- **Job workspace**: `/var/lib/jenkins/jobs/JOB/workspace`. Some
-  descriptions say `/var/lib/jenkins/workspace/JOB`; that path does not
-  exist here.
+- **Job workspace**: `/var/lib/jenkins/jobs/JOB/workspace`, for Freestyle
+  and Pipeline jobs. The descriptions say `/var/lib/jenkins/workspace/JOB`;
+  that path does not exist here.
 - **Repository and branch**: the job clones
   `https://github.com/esauflores/cs406bkk-ai-assisted-devops.git` with the
   branch specifier `*/<item branch>` (not `*/main`; `main` has no code).
@@ -147,6 +147,17 @@ blocks.
     then `misu-ai-browser type`. Check it with
     `document.querySelector(".CodeMirror").CodeMirror.getValue()`.
   - With `goto`, give the full URL; a path alone goes to `/`.
+  - After `goto`, take a snapshot before you fill a field: a fill sent
+    before the page is ready is lost.
+  - **New Item** types (Freestyle project, Pipeline, Multibranch Pipeline)
+    are hidden radio inputs: click the type by its text
+    (`text:Multibranch Pipeline`), check that the radio is checked, then
+    click `#ok-button`.
+  - A Pipeline job: **Definition** and **SCM** are `select` controls
+    (`Pipeline script from SCM`, `Git`); **Script Path** stays
+    `Jenkinsfile`.
+- **Multibranch jobs** encode `/` in a branch name as `%2F` in the sub-job
+  name; in a URL it becomes `%252F`.
 - **Build results**: read them with the Jenkins JSON API from the Jenkins
   tab, for example
   `fetch("/job/JOB/lastBuild/api/json?tree=number,result,building")` and
@@ -183,9 +194,9 @@ each item.
   check that it builds (`go` is installed with mise), commit, and push the
   branch.
 - Notes go to `main` in the main folder: commit, then push.
-- Commits: before you commit, show the user the list of proposed commits
-  (branch, message, files), with one topic in each commit. Then apply
-  them. Also update the root `README.md` index (status and branch link)
+- Commits: code changes on the item branch, commit and push directly.
+  For notes on `main`, show the user the list of proposed commits (branch,
+  message, files), with one topic in each commit, then apply them. Also update the root `README.md` index (status and branch link)
   and the status line of each changed item README, on `main` and on the
   item branch.
 - In the main folder, branch names are also folder names: use
