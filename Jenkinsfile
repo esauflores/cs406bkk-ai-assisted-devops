@@ -1,6 +1,10 @@
 pipeline {
     agent any
 
+    triggers {
+        pollSCM('H/5 * * * *')   // look at the repository about every 5 minutes
+    }
+
     tools {
         go "1.27.3"
     }
