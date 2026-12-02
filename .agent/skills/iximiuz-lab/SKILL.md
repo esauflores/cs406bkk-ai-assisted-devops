@@ -125,20 +125,26 @@ each item.
 
 - Repository: https://github.com/esauflores/cs406bkk-ai-assisted-devops
   (public). Its `main` is this project: the notes and this skill.
+- Two kinds of branch:
+  - `main`: this project (the notes and this skill). No app code.
+  - One branch for each item, named as the item folder path, for example
+    `01_build_systems/03_your_first_build_pipeline`. It holds only the app
+    code that the item made in the lab, in `app/` (`app/main.go`,
+    `app/app.rb`, ...). Jenkins jobs clone it and run `cd app`.
+- Each item branch starts from the branch of the item before it, so the
+  code grows from item to item. The first item branch is an orphan branch
+  (no notes history).
 - Two folders, so that nobody switches branches:
   - `~/Projects/ai-assisted-devops-2026`: always on `main`.
   - `~/Projects/ai-assisted-devops-2026-work`: a git worktree of the same
     repository, on the branch of the current item.
-- Each item has its own branch. Its name is the item folder path, for
-  example `01_build_systems/03_your_first_build_pipeline`.
-- To start an item: in the main folder, run
-  `git worktree add ../ai-assisted-devops-2026-work -b BRANCH main`
-  (remove the old worktree first with `git worktree remove
-  ../ai-assisted-devops-2026-work`, after its branch is pushed).
-- When the item is done (step 7), in the work folder: put the code that the
-  item made in the lab in `FOLDER/app/` (with the text from its README),
+- To start an item, in the work folder:
+  `git switch -c NEW_BRANCH` (from the branch of the item before it).
+- When the item is done (step 7), in the work folder: copy the code that
+  the item made in the lab into `app/` (with the text from its README),
   check that it builds (`go` is installed with mise), commit, and push the
   branch.
+- Notes go to `main` in the main folder: commit, then push.
 - Open a pull request or merge into `main` only when the user asks.
 - When an item asks for a new repository, propose a name to the user and
   wait for their OK. Then create it with `gh repo create NAME --public`.
