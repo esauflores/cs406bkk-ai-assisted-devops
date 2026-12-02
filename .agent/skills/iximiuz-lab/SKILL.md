@@ -132,8 +132,14 @@ blocks.
 - **Sign in**: user `admin`, password `admin` (set by JCasC in the
   playground).
 - **Job workspace**: `/var/lib/jenkins/jobs/JOB/workspace`, for Freestyle
-  and Pipeline jobs. The descriptions say `/var/lib/jenkins/workspace/JOB`;
-  that path does not exist here.
+  and Pipeline jobs, because `jenkins.yaml` sets `workspaceDir` to
+  `${ITEM_ROOTDIR}/workspace`. The descriptions say
+  `/var/lib/jenkins/workspace/JOB`, and some checks read files there (for
+  example `verify_test_stage` in 01_05). When a check fails but the build
+  is correct, link the path as the `jenkins` user:
+  `sudo -u jenkins mkdir -p /var/lib/jenkins/workspace && sudo -u jenkins
+  ln -sfn /var/lib/jenkins/jobs/JOB/workspace /var/lib/jenkins/workspace/JOB`.
+  Use `sudo -u jenkins` to read or change Jenkins files.
 - **Repository and branch**: the job clones
   `https://github.com/esauflores/cs406bkk-ai-assisted-devops.git` with the
   branch specifier `*/<item branch>` (not `*/main`; `main` has no code).
