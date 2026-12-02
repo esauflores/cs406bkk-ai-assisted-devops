@@ -1,235 +1,177 @@
-# Introduction to the build process (challenge)
+# Your First Build Pipeline (tutorial)
 
 The original text is in [description.md](description.md). This file gives
-the steps as terminal commands.
+the same steps for our repository.
 
-- Status: solved on 2026-12-02. All 7 checks passed (4 core, 3 stretch).
-  `main.go` is on `main` in
-  https://github.com/esauflores/cs406bkk-ai-assisted-devops.
-- Page: https://labs.iximiuz.com/challenges/introduction-to-builds-cs406bkk26-ca4c9807
-- Difficulty: Easy
-- Core checks (4): `verify_main`, `verify_golang`, `verify_build`, `verify_run`
-- Stretch checks (3): `verify_stretch_arm64`, `verify_stretch_stripped`,
-  `verify_stretch_ruby`. Do one or more of them. Together they give 12 points.
-- Code review: not active for this challenge. A direct commit to `main` is
-  permitted.
+- Status: not tested yet.
+- Page: https://labs.iximiuz.com/tutorials/your-first-build-pipeline-cs406bkk26-d6a13106
+- Checks: 1 (`verify_port`: the app runs on port 4444)
+- Repository: https://github.com/esauflores/cs406bkk-ai-assisted-devops
+- Branch: `01_build_systems/03_your_first_build_pipeline`. It has
+  `main.go`, `app.rb` and this `README.md` at the root.
 
-This challenge repeats Part A of
-[Understanding Build Fundamentals](../01_understanding_build_fundamentals/README.md).
-The source code is different: `handler` also sets the `Content-Type` header.
+In this tutorial, you make a Jenkins **Freestyle** job by hand in the
+Jenkins web UI. There is no Jenkinsfile. The job:
 
-## Before you start
+1. Clones the repository.
+2. Builds the Go app with `go build`.
 
-1. Open the challenge page and click **START SOLVING**.
-2. Open the terminal tab in the playground.
+Then you run the binary that Jenkins made.
 
-## Core tasks
+Our repository is different from the description in two ways:
 
-### Step 1: Create main.go in ~/app
+- `main` holds the notes and has no code. The code is on the task branch,
+  so the job uses that branch, not `*/main`.
+- The code is at the root of the branch, not in `app/`. So the build step
+  has no `cd app`, and the binary is at
+  `/var/lib/jenkins/workspace/myapp-build/main`.
+
+## Part A: Make the job
+
+### Step 1: Sign in to Jenkins
+
+1. Open the **Jenkins** tab of the playground.
+2. Sign in with the user name `admin` and the password `admin`.
+
+The playground sets this password with JCasC (Jenkins Configuration as
+Code). A real Jenkins makes a one-time password in
+`/var/lib/jenkins/secrets/initialAdminPassword`.
+
+### Step 2: Make a Freestyle job
+
+1. Click **New Item**.
+2. Type the name `myapp-build`.
+3. Select **Freestyle project**, then click **OK**.
+4. In **Source Code Management**, select **Git**.
+5. In **Repository URL**, type
+   `https://github.com/esauflores/cs406bkk-ai-assisted-devops.git`.
+6. In **Branch Specifier**, type
+   `*/01_build_systems/03_your_first_build_pipeline`.
+7. Click **Save**.
+
+### Step 3: Run the job
+
+1. On the job page, click **Build Now**.
+2. Click the build number (`#1`), then **Console Output**.
+
+The output shows a `git` checkout, then `Finished: SUCCESS`. The job does
+not build anything yet. It only gets the source code.
+
+Look at the files in the terminal of the `jenkins` machine:
 
 ```sh
-mkdir -p ~/app
-cd ~/app
-cat > main.go <<'EOF'
-package main
-
-import (
-    "encoding/json"
-    "fmt"
-    "log"
-    "net/http"
-)
-
-type Simple struct {
-    Name        string
-    Description string
-    Url         string
-}
-
-func handler(w http.ResponseWriter, r *http.Request) {
-    simple := Simple{"Hello", "World", r.Host}
-
-    jsonOutput, _ := json.Marshal(simple)
-
-    w.Header().Set("Content-Type", "application/json")
-
-    fmt.Fprintln(w, string(jsonOutput))
-}
-
-func main() {
-    fmt.Println("Server started on port 4444")
-    http.HandleFunc("/", handler)
-    log.Fatal(http.ListenAndServe(":4444", nil))
-}
-EOF
+ls -l /var/lib/jenkins/workspace/myapp-build
 ```
 
-Check `verify_main` turns green.
+Expected output: `README.md`, `app.rb` and `main.go`.
 
-### Step 2: Make Go available
+## Part B: Add the build step
+
+### Step 4: Add Go and a shell step
+
+1. On the job page, click **Configure**.
+2. In **Environment**, select **Set up Go programming language tools**.
+   Select the version `1.27.3`.
+3. In **Build Steps**, click **Add build step**, then
+   **Execute shell**. Type this command:
+
+   ```text
+   go build -o main main.go
+   ```
+
+4. Click **Save**.
+
+### Step 5: Build
+
+1. Click **Build Now**.
+2. Open the **Console Output** of the new build.
+
+The output shows `go build`, then `Finished: SUCCESS`. The binary is at
+`/var/lib/jenkins/workspace/myapp-build/main`.
+
+Jenkins uses the exit code of the last command. `0` is success. Any other
+value is a failure, and the build shows red. To see the exit code of the
+last command in a shell, run `echo $?`.
+
+### Step 6: Run the binary
+
+Run the binary that Jenkins made, in the terminal of the `jenkins` machine:
 
 ```sh
-export PATH=/usr/local/go/bin:$PATH
-go version
-```
-
-Expected output: `go version go1.27.3 linux/amd64`. Check `verify_golang`
-turns green.
-
-### Step 3: Build
-
-```sh
-cd ~/app
-go build main.go
-ls -l main
-```
-
-The build makes the binary `~/app/main`. Check `verify_build` turns green.
-
-Caution: keep the native binary at `~/app/main`. The checks `verify_build`
-and `verify_run` look for it. Give each stretch binary its own name.
-
-### Step 4: Run
-
-```sh
-cd ~/app
-./main &
-sleep 1
-curl localhost:4444
+/var/lib/jenkins/workspace/myapp-build/main
 ```
 
 Expected output:
 
 ```text
 Server started on port 4444
-{"Name":"Hello","Description":"World","Url":"localhost:4444"}
 ```
 
-Look at the headers too:
-
-```sh
-curl -si localhost:4444
-```
-
-The headers include `Content-Type: application/json`. This comes from the
-`w.Header().Set(...)` line. The tutorial version, without this line, sends
-`Content-Type: text/plain; charset=utf-8`.
-
-Keep the server running until check `verify_run` turns green. To stop the
-server, run `kill %1`.
-
-## Stretch tasks
-
-The checks look for an exact file name in `~/app`. The hint in the
-description gives the test that each check does.
-
-| Check | File | Test |
-|---|---|---|
-| `verify_stretch_arm64` | `~/app/main-arm64` | `file ./main-arm64 \| grep -q aarch64` |
-| `verify_stretch_stripped` | `~/app/main-stripped` | `file ./main-stripped \| grep -q 'stripped$'` |
-| `verify_stretch_ruby` | `~/app/app.rb` | `grep -q sinatra ~/app/app.rb` |
-
-### Stretch A: Cross-compile for ARM64
-
-```sh
-cd ~/app
-GOOS=linux GOARCH=arm64 go build -o main-arm64 main.go
-file ./main ./main-arm64
-```
-
-Output (shortened):
+The server runs in the foreground. Open the **App** tab. It shows:
 
 ```text
-./main:       ELF 64-bit LSB executable, x86-64, ... dynamically linked ... not stripped
-./main-arm64: ELF 64-bit LSB executable, ARM aarch64, ... statically linked ... not stripped
+{"Name":"Hello","Description":"World","Url":"..."}
 ```
 
-Compare the two lines of output. Questions:
+Check `verify_port` ("Waiting for application to run...") turns green.
 
-- What changed?
-- What did not change?
+## Part C: Close the CI loop by hand
 
-### Stretch B: Strip the binary
+### Step 7: Change the code and push
+
+In your clone of the repository, on the branch
+`01_build_systems/03_your_first_build_pipeline`, change
+`Description` from `"World"` to your name in `main.go`:
 
 ```sh
-cd ~/app
-go build -ldflags='-s -w' -o main-stripped main.go
-file ./main-stripped
-du -b ./main ./main-stripped
+cd ~/Projects/ai-assisted-devops-2026-work
+sed -i 's/"Hello", "World"/"Hello", "esauflores"/' main.go
+git commit -am "Set the description to my name"
+git push
 ```
 
-Output (shortened):
+### Step 8: Build and run again
 
-```text
-./main-stripped: ELF 64-bit LSB executable, x86-64, ... dynamically linked ... stripped
-9789554 ./main
-6643975 ./main-stripped
-```
+1. In the terminal where the server runs, push `Ctrl+C` to stop it.
+2. In Jenkins, click **Build Now**. The **Console Output** shows the new
+   commit hash, then `go build` again.
+3. Run the binary again:
 
-The stripped binary is about 32% smaller.
+   ```sh
+   /var/lib/jenkins/workspace/myapp-build/main
+   ```
 
-Questions:
+4. Open the **App** tab again. The JSON now has
+   `"Description":"esauflores"`.
 
-- Why is the size difference what it is?
-- What did you lose when you removed the symbol table and debug data?
+This is "manual CI": after each push, you click **Build Now**. The next
+tutorial makes Jenkins start the build itself.
 
-### Stretch C: Write the app in Ruby
+## Discussion
 
-Create the file:
+Benefits of CI:
 
-```sh
-cd ~/app
-cat > app.rb <<'EOF'
-#!/usr/bin/env ruby
-require 'sinatra'
-require 'json'
+- Jenkins builds every commit. A broken change shows a short time after
+  the push.
+- All builds use the same environment, not the environment of one
+  developer.
 
-set :port, 4444
-set :bind, '0.0.0.0'
-set :environment, 'development'
+Problems with this Freestyle job:
 
-get '/' do
-  content_type :json
+- The job configuration is in Jenkins, at
+  `/var/lib/jenkins/jobs/myapp-build/config.xml`, not in the repository.
+  If the Jenkins server is lost, the job is lost.
+- There is no history of who changed the build steps, or why.
+- To make the same job on a second Jenkins, you must click through the UI
+  again.
 
-  { Name: 'Hello',
-    Description: 'World',
-    Url: request.host_with_port }.to_json
-end
-EOF
-```
+Pipeline as code (the next tutorial) solves these three problems.
 
-The keys and the `Url` value make the same JSON as the Go app.
+## Questions for your agent
 
-Install Ruby and the gems:
-
-```sh
-sudo apt-get update && \
-  sudo apt install -y ruby ruby-dev && \
-  sudo gem install --no-document sinatra json rackup
-```
-
-Caution: do not type the next command while `apt` runs. The terminal can
-lose text that you type while a command runs.
-
-Caution: the Go server also uses port 4444. Stop it before you start the
-Ruby server:
-
-```sh
-kill %1
-chmod +x app.rb
-./app.rb
-```
-
-Question: what must you install to run the Go binary, and what must you
-install to run the Ruby script?
-
-## GitHub repository
-
-The course uses one repository for all the work. Create it now:
-
-1. Create a repository on GitHub, for example
-   `harbour-space-cs406bkk26-devops`.
-2. Commit `main.go` to the `main` branch and push it.
-
-From the next challenge, use a branch and a pull request for each challenge.
-See "Submission workflow" in [description.md](description.md).
+- Where does Jenkins keep the job configuration, and why is that important
+  for reproducibility?
+- What does `echo $?` print? How does Jenkins use exit codes to decide if a
+  step failed?
+- If the Jenkins server is lost, what can you make again from the
+  repository only?
