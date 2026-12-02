@@ -124,15 +124,21 @@ The course uses one public repository for all its work, with one branch for
 each item.
 
 - Repository: https://github.com/esauflores/cs406bkk-ai-assisted-devops
-  (public). Local clone: `~/Projects/cs406bkk-ai-assisted-devops`. Its
-  `main` has `main.go` from challenge 2.
-- `main` is the project that the course builds.
+  (public). Its `main` is this project: the notes and this skill.
+- Two folders, so that nobody switches branches:
+  - `~/Projects/ai-assisted-devops-2026`: always on `main`.
+  - `~/Projects/ai-assisted-devops-2026-work`: a git worktree of the same
+    repository, on the branch of the current item.
 - Each item has its own branch. Its name is the item folder path, for
   example `01_build_systems/03_your_first_build_pipeline`.
-- When an item is done (step 7), make its branch from `main`, commit the
-  files that the item made in the lab (with the text from its README), and
-  push the branch. Check first that the code builds (`go` is installed with
-  mise).
+- To start an item: in the main folder, run
+  `git worktree add ../ai-assisted-devops-2026-work -b BRANCH main`
+  (remove the old worktree first with `git worktree remove
+  ../ai-assisted-devops-2026-work`, after its branch is pushed).
+- When the item is done (step 7), in the work folder: put the code that the
+  item made in the lab in `FOLDER/app/` (with the text from its README),
+  check that it builds (`go` is installed with mise), commit, and push the
+  branch.
 - Open a pull request or merge into `main` only when the user asks.
 - When an item asks for a new repository, propose a name to the user and
   wait for their OK. Then create it with `gh repo create NAME --public`.
