@@ -3,7 +3,8 @@
 The original text is in [description.md](description.md). This file gives
 the same steps for our repository.
 
-- Status: not tested yet.
+- Status: tested on 2026-12-02. Check `verify_port` passed. The poll
+  trigger and the Multibranch job work.
 - Page: https://labs.iximiuz.com/tutorials/build-pipeline-as-a-code-cs406bkk26-ac868d14
 - Checks: 1 (`verify_port`: the app runs on port 4444)
 - Repository: https://github.com/esauflores/cs406bkk-ai-assisted-devops
@@ -20,6 +21,9 @@ Our repository is different from the description:
   not `*/main`.
 - The build step is `go build -o main main.go`, so the binary always has
   the name `main`.
+- In this playground, the job workspace is
+  `/var/lib/jenkins/jobs/JOB/workspace`. The path
+  `/var/lib/jenkins/workspace/JOB` in the description does not exist.
 
 ## Part A: Write the Jenkinsfile
 
@@ -88,8 +92,14 @@ GitHub, not from your computer.
 1. Click **Build Now**.
 2. Open the **Console Output** of the build.
 
-The output shows the checkout, the `Build` stage, `go build -o main
-main.go`, then `Finished: SUCCESS`.
+The output includes:
+
+```text
+Checking out Revision ... (refs/remotes/origin/01_build_systems/04_build_pipeline_as_a_code)
+Commit message: "Add a Jenkinsfile that builds the app"
++ go build -o main main.go
+Finished: SUCCESS
+```
 
 ### Step 5: Run the binary
 
@@ -101,7 +111,7 @@ long time is a deployment task, not a CI task.
 Run the binary in the terminal of the `jenkins` machine:
 
 ```sh
-/var/lib/jenkins/workspace/myapp-build-pipeline/main
+/var/lib/jenkins/jobs/myapp-build-pipeline/workspace/main
 ```
 
 Expected output:
@@ -168,7 +178,9 @@ git push
 ```
 
 Do not click **Build Now**. In 5 minutes or less, a new build starts by
-itself. To see the polls, open the job page > **Git Polling Log**.
+itself. In the test run, it started about 2.5 minutes after the push. The
+build page shows the cause **Started by an SCM change**. To see the polls,
+open the job page > **Git Polling Log**.
 
 A GitHub webhook is faster: GitHub tells Jenkins about each push, and the
 build starts in about 1 second. The playground cannot get requests from
@@ -189,9 +201,12 @@ description.
 6. Click **Save**.
 
 Jenkins scans the repository ("Branch Indexing"). It makes one sub-job for
-each branch that has a `Jenkinsfile` at its root. In our repository, only
-`01_build_systems/04_build_pipeline_as_a_code` has a `Jenkinsfile` now.
-Later item branches start from this branch, so they also get a sub-job.
+each branch that has a `Jenkinsfile` at its root, and builds it. In our
+repository, only `01_build_systems/04_build_pipeline_as_a_code` has a
+`Jenkinsfile` now. Jenkins shows its name as
+`01_build_systems%2F04_build_pipeline_as_a_code`, because a `/` cannot be
+in a job name. Later item branches start from this branch, so they also
+get a sub-job.
 
 ## Discussion
 
