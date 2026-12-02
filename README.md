@@ -4,7 +4,8 @@ The original text is in [description.md](description.md). This file gives
 the steps as terminal commands.
 
 - Status: solved on 2026-12-02. All 7 checks passed (4 core, 3 stretch).
-  `main.go` is on `main` in
+- Code: `main.go` and `app.rb` are on the branch
+  `01_build_systems/02_introduction_to_the_build_process` of
   https://github.com/esauflores/cs406bkk-ai-assisted-devops.
 - Page: https://labs.iximiuz.com/challenges/introduction-to-builds-cs406bkk26-ca4c9807
 - Difficulty: Easy
