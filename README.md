@@ -3,7 +3,8 @@
 The original text is in [description.md](description.md). This file gives
 the same steps for our repository.
 
-- Status: not tested yet.
+- Status: tested on 2026-12-02. Check `verify_port` passed. The manual CI
+  loop (Part C) works.
 - Page: https://labs.iximiuz.com/tutorials/your-first-build-pipeline-cs406bkk26-d6a13106
 - Checks: 1 (`verify_port`: the app runs on port 4444)
 - Repository: https://github.com/esauflores/cs406bkk-ai-assisted-devops
@@ -23,8 +24,11 @@ Our repository is different from the description in two ways:
 - `main` holds the notes and has no code. The code is on the task branch,
   so the job uses that branch, not `*/main`.
 - The code is at the root of the branch, not in `app/`. So the build step
-  has no `cd app`, and the binary is at
-  `/var/lib/jenkins/workspace/myapp-build/main`.
+  has no `cd app`.
+
+The playground is also different from the description: the job workspace is
+`/var/lib/jenkins/jobs/myapp-build/workspace`. The path
+`/var/lib/jenkins/workspace/myapp-build` in the description does not exist.
 
 ## Part A: Make the job
 
@@ -54,13 +58,15 @@ Code). A real Jenkins makes a one-time password in
 1. On the job page, click **Build Now**.
 2. Click the build number (`#1`), then **Console Output**.
 
-The output shows a `git` checkout, then `Finished: SUCCESS`. The job does
+The output shows `Checking out Revision ...
+(refs/remotes/origin/01_build_systems/03_your_first_build_pipeline)`, then
+`Finished: SUCCESS`. The job does
 not build anything yet. It only gets the source code.
 
 Look at the files in the terminal of the `jenkins` machine:
 
 ```sh
-ls -l /var/lib/jenkins/workspace/myapp-build
+ls -l /var/lib/jenkins/jobs/myapp-build/workspace
 ```
 
 Expected output: `README.md`, `app.rb` and `main.go`.
@@ -71,7 +77,7 @@ Expected output: `README.md`, `app.rb` and `main.go`.
 
 1. On the job page, click **Configure**.
 2. In **Environment**, select **Set up Go programming language tools**.
-   Select the version `1.27.3`.
+   The version `1.27.3` is already selected. It is the only version.
 3. In **Build Steps**, click **Add build step**, then
    **Execute shell**. Type this command:
 
@@ -86,8 +92,15 @@ Expected output: `README.md`, `app.rb` and `main.go`.
 1. Click **Build Now**.
 2. Open the **Console Output** of the new build.
 
-The output shows `go build`, then `Finished: SUCCESS`. The binary is at
-`/var/lib/jenkins/workspace/myapp-build/main`.
+The output ends with:
+
+```text
++ go build -o main main.go
+Finished: SUCCESS
+```
+
+ The binary is at
+`/var/lib/jenkins/jobs/myapp-build/workspace/main`.
 
 Jenkins uses the exit code of the last command. `0` is success. Any other
 value is a failure, and the build shows red. To see the exit code of the
@@ -98,7 +111,7 @@ last command in a shell, run `echo $?`.
 Run the binary that Jenkins made, in the terminal of the `jenkins` machine:
 
 ```sh
-/var/lib/jenkins/workspace/myapp-build/main
+/var/lib/jenkins/jobs/myapp-build/workspace/main
 ```
 
 Expected output:
@@ -134,15 +147,19 @@ git push
 
 1. In the terminal where the server runs, push `Ctrl+C` to stop it.
 2. In Jenkins, click **Build Now**. The **Console Output** shows the new
-   commit hash, then `go build` again.
+   commit (`Commit message: "Set the description to my name"`), then
+   `go build` again.
 3. Run the binary again:
 
    ```sh
-   /var/lib/jenkins/workspace/myapp-build/main
+   /var/lib/jenkins/jobs/myapp-build/workspace/main
    ```
 
-4. Open the **App** tab again. The JSON now has
-   `"Description":"esauflores"`.
+4. Open the **App** tab again. It shows:
+
+   ```text
+   {"Name":"Hello","Description":"esauflores","Url":"..."}
+   ```
 
 This is "manual CI": after each push, you click **Build Now**. The next
 tutorial makes Jenkins start the build itself.
