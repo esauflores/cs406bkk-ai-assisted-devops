@@ -118,6 +118,42 @@ in order. Each step ends at its **done** line.
   for the user to click. It changes the user's record. A challenge has no
   such button: it becomes `solved` when its checks pass.
 
+## Jenkins
+
+The course makes Jenkins jobs by hand in the web UI (Freestyle jobs, no
+Jenkinsfile), until an item says otherwise. Do the UI steps of the README
+yourself with `misu-ai-browser`. The Haiku runner does only terminal
+blocks.
+
+- **Open**: on the lab page, click the **Jenkins** tab, so its iframe signs
+  in. Then open the iframe URL (without the `.auth/login?token=...` part)
+  as its own Brave tab with `misu-ai-browser open URL`. Use `--tab=ID` on
+  every command for that tab.
+- **Sign in**: user `admin`, password `admin` (set by JCasC in the
+  playground).
+- **Job workspace**: `/var/lib/jenkins/jobs/JOB/workspace`. Some
+  descriptions say `/var/lib/jenkins/workspace/JOB`; that path does not
+  exist here.
+- **Repository and branch**: the job clones
+  `https://github.com/esauflores/cs406bkk-ai-assisted-devops.git` with the
+  branch specifier `*/<item branch>` (not `*/main`; `main` has no code).
+  Push the item branch before the first build.
+- **UI controls**:
+  - The SCM radio buttons do not show in the snapshot. Click
+    `label[for="radio-block-1"]` for **Git**.
+  - Two inputs are named `_.name`; the visible one is the branch
+    specifier.
+  - The **Execute shell** box is a CodeMirror editor: click `.CodeMirror`,
+    then `misu-ai-browser type`. Check it with
+    `document.querySelector(".CodeMirror").CodeMirror.getValue()`.
+  - With `goto`, give the full URL; a path alone goes to `/`.
+- **Build results**: read them with the Jenkins JSON API from the Jenkins
+  tab, for example
+  `fetch("/job/JOB/lastBuild/api/json?tree=number,result,building")` and
+  `fetch("/job/JOB/lastBuild/consoleText")`.
+- **At the end**: close the Jenkins tab with `misu-ai-browser close-tab
+  --tab=ID`, then run `term.py close`.
+
 ## GitHub repository
 
 The course uses one public repository for all its work, with one branch for
