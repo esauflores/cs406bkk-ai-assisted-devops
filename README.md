@@ -1,117 +1,107 @@
-# Your First Build Pipeline (tutorial)
+# Build Pipeline As a Code (tutorial)
 
 The original text is in [description.md](description.md). This file gives
 the same steps for our repository.
 
-- Status: tested on 2026-12-02. Check `verify_port` passed. The manual CI
-  loop (Part C) works.
-- Page: https://labs.iximiuz.com/tutorials/your-first-build-pipeline-cs406bkk26-d6a13106
+- Status: not tested yet.
+- Page: https://labs.iximiuz.com/tutorials/build-pipeline-as-a-code-cs406bkk26-ac868d14
 - Checks: 1 (`verify_port`: the app runs on port 4444)
 - Repository: https://github.com/esauflores/cs406bkk-ai-assisted-devops
-- Branch: `01_build_systems/03_your_first_build_pipeline`. It has
-  `main.go`, `app.rb` and this `README.md` at the root.
+- Branch: `01_build_systems/04_build_pipeline_as_a_code`. It has `main.go`,
+  `app.rb`, `Jenkinsfile` and this `README.md` at the root.
 
-In this tutorial, you make a Jenkins **Freestyle** job by hand in the
-Jenkins web UI. There is no Jenkinsfile. The job:
+In the previous tutorial, the build steps were in the Jenkins job
+configuration. In this tutorial, the build steps are in a `Jenkinsfile` in
+the repository. You still make the Jenkins jobs by hand in the web UI.
 
-1. Clones the repository.
-2. Builds the Go app with `go build`.
+Our repository is different from the description:
 
-Then you run the binary that Jenkins made.
+- `main` holds the notes and has no code. The jobs use the item branch,
+  not `*/main`.
+- The build step is `go build -o main main.go`, so the binary always has
+  the name `main`.
 
-Our repository is different from the description in two ways:
+## Part A: Write the Jenkinsfile
 
-- `main` holds the notes and has no code. The code is on the task branch,
-  so the job uses that branch, not `*/main`.
-- The code is at the root of the branch, not in `app/`. So the build step
-  has no `cd app`.
+### Step 1: Add the Jenkinsfile
 
-The playground is also different from the description: the job workspace is
-`/var/lib/jenkins/jobs/myapp-build/workspace`. The path
-`/var/lib/jenkins/workspace/myapp-build` in the description does not exist.
+Make the file `Jenkinsfile` at the root of the branch:
 
-## Part A: Make the job
+```sh
+cd ~/Projects/ai-assisted-devops-2026-work
+cat > Jenkinsfile <<'EOF'
+pipeline {
+    agent any
 
-### Step 1: Sign in to Jenkins
+    tools {
+        go "1.27.3"
+    }
+
+    stages {
+        stage('Build') {
+            steps {
+                sh "go build -o main main.go"
+            }
+        }
+    }
+}
+EOF
+git add Jenkinsfile
+git commit -m "Add a Jenkinsfile that builds the app"
+git push
+```
+
+A declarative pipeline has three blocks:
+
+- `agent`: where the pipeline runs. `any` means any Jenkins agent.
+- `tools`: the tools for the build. The playground declares Go `1.27.3`
+  with JCasC (**Manage Jenkins** > **Tools**). The Go files are in
+  `/usr/local/go`.
+- `stages`: what the pipeline does, in order.
+
+Push the file before the next step. Jenkins reads the `Jenkinsfile` from
+GitHub, not from your computer.
+
+## Part B: Make the Pipeline job
+
+### Step 2: Sign in to Jenkins
 
 1. Open the **Jenkins** tab of the playground.
 2. Sign in with the user name `admin` and the password `admin`.
 
-The playground sets this password with JCasC (Jenkins Configuration as
-Code). A real Jenkins makes a one-time password in
-`/var/lib/jenkins/secrets/initialAdminPassword`.
-
-### Step 2: Make a Freestyle job
+### Step 3: Make the job
 
 1. Click **New Item**.
-2. Type the name `myapp-build`.
-3. Select **Freestyle project**, then click **OK**.
-4. In **Source Code Management**, select **Git**.
-5. In **Repository URL**, type
+2. Type the name `myapp-build-pipeline`.
+3. Select **Pipeline**, then click **OK**.
+4. In **Pipeline** > **Definition**, select **Pipeline script from SCM**.
+5. In **SCM**, select **Git**.
+6. In **Repository URL**, type
    `https://github.com/esauflores/cs406bkk-ai-assisted-devops.git`.
-6. In **Branch Specifier**, type
-   `*/01_build_systems/03_your_first_build_pipeline`.
-7. Click **Save**.
+7. In **Branch Specifier**, type
+   `*/01_build_systems/04_build_pipeline_as_a_code`.
+8. Keep **Script Path** as `Jenkinsfile`.
+9. Click **Save**.
 
-### Step 3: Run the job
-
-1. On the job page, click **Build Now**.
-2. Click the build number (`#1`), then **Console Output**.
-
-The output shows `Checking out Revision ...
-(refs/remotes/origin/01_build_systems/03_your_first_build_pipeline)`, then
-`Finished: SUCCESS`. The job does
-not build anything yet. It only gets the source code.
-
-Look at the files in the terminal of the `jenkins` machine:
-
-```sh
-ls -l /var/lib/jenkins/jobs/myapp-build/workspace
-```
-
-Expected output: `README.md`, `app.rb` and `main.go`.
-
-## Part B: Add the build step
-
-### Step 4: Add Go and a shell step
-
-1. On the job page, click **Configure**.
-2. In **Environment**, select **Set up Go programming language tools**.
-   The version `1.27.3` is already selected. It is the only version.
-3. In **Build Steps**, click **Add build step**, then
-   **Execute shell**. Type this command:
-
-   ```text
-   go build -o main main.go
-   ```
-
-4. Click **Save**.
-
-### Step 5: Build
+### Step 4: Build
 
 1. Click **Build Now**.
-2. Open the **Console Output** of the new build.
+2. Open the **Console Output** of the build.
 
-The output ends with:
+The output shows the checkout, the `Build` stage, `go build -o main
+main.go`, then `Finished: SUCCESS`.
 
-```text
-+ go build -o main main.go
-Finished: SUCCESS
-```
+### Step 5: Run the binary
 
- The binary is at
-`/var/lib/jenkins/jobs/myapp-build/workspace/main`.
+The pipeline only builds the app. It does not start the server. Jenkins
+stops all the processes of a build when the build ends, so a step such as
+`sh "./main &"` does not keep the server running. To run a server for a
+long time is a deployment task, not a CI task.
 
-Jenkins uses the exit code of the last command. `0` is success. Any other
-value is a failure, and the build shows red. To see the exit code of the
-last command in a shell, run `echo $?`.
-
-### Step 6: Run the binary
-
-Run the binary that Jenkins made, in the terminal of the `jenkins` machine:
+Run the binary in the terminal of the `jenkins` machine:
 
 ```sh
-/var/lib/jenkins/jobs/myapp-build/workspace/main
+/var/lib/jenkins/workspace/myapp-build-pipeline/main
 ```
 
 Expected output:
@@ -120,75 +110,110 @@ Expected output:
 Server started on port 4444
 ```
 
-The server runs in the foreground. Open the **App** tab. It shows:
+Open the **App** tab to see the JSON. Check `verify_port` ("Waiting for
+application to run...") turns green.
 
-```text
-{"Name":"Hello","Description":"World","Url":"..."}
-```
+## Part C: Start builds with a trigger
 
-Check `verify_port` ("Waiting for application to run...") turns green.
+### Step 6: Poll the repository
 
-## Part C: Close the CI loop by hand
-
-### Step 7: Change the code and push
-
-In your clone of the repository, on the branch
-`01_build_systems/03_your_first_build_pipeline`, change
-`Description` from `"World"` to your name in `main.go`:
+Add a `triggers` block, so that Jenkins looks at the repository every
+5 minutes and builds when there are new commits:
 
 ```sh
 cd ~/Projects/ai-assisted-devops-2026-work
-sed -i 's/"Hello", "World"/"Hello", "esauflores"/' main.go
-git commit -am "Set the description to my name"
+cat > Jenkinsfile <<'EOF'
+pipeline {
+    agent any
+
+    triggers {
+        pollSCM('H/5 * * * *')   // look at the repository about every 5 minutes
+    }
+
+    tools {
+        go "1.27.3"
+    }
+
+    stages {
+        stage('Build') {
+            steps {
+                sh "go build -o main main.go"
+            }
+        }
+    }
+}
+EOF
+git commit -am "Poll the repository every 5 minutes"
 git push
 ```
 
-### Step 8: Build and run again
+`H/5 * * * *` is cron syntax. `H` spreads the start times of jobs, so two
+jobs with the same schedule do not start at the same second.
 
-1. In the terminal where the server runs, push `Ctrl+C` to stop it.
-2. In Jenkins, click **Build Now**. The **Console Output** shows the new
-   commit (`Commit message: "Set the description to my name"`), then
-   `go build` again.
-3. Run the binary again:
+### Step 7: Register the trigger
 
-   ```sh
-   /var/lib/jenkins/jobs/myapp-build/workspace/main
-   ```
+Click **Build Now** one time. Jenkins reads a trigger from the
+`Jenkinsfile` only during a build. Before that build, the trigger does not
+work.
 
-4. Open the **App** tab again. It shows:
+### Step 8: Push a change and wait
 
-   ```text
-   {"Name":"Hello","Description":"esauflores","Url":"..."}
-   ```
+Push a small change, for example to `README.md`:
 
-This is "manual CI": after each push, you click **Build Now**. The next
-tutorial makes Jenkins start the build itself.
+```sh
+cd ~/Projects/ai-assisted-devops-2026-work
+echo "" >> README.md
+git commit -am "Change the README to test the poll trigger"
+git push
+```
+
+Do not click **Build Now**. In 5 minutes or less, a new build starts by
+itself. To see the polls, open the job page > **Git Polling Log**.
+
+A GitHub webhook is faster: GitHub tells Jenkins about each push, and the
+build starts in about 1 second. The playground cannot get requests from
+GitHub, so this tutorial does not use a webhook. The steps are in the
+description.
+
+## Part D: Build all branches with a Multibranch Pipeline
+
+### Step 9: Make the Multibranch job
+
+1. Click **New Item**.
+2. Type the name `myapp-multibranch`.
+3. Select **Multibranch Pipeline**, then click **OK**.
+4. In **Branch Sources**, click **Add source** > **Git**.
+5. In **Project Repository**, type
+   `https://github.com/esauflores/cs406bkk-ai-assisted-devops.git`.
+   Keep **Credentials** as `- none -`. The repository is public.
+6. Click **Save**.
+
+Jenkins scans the repository ("Branch Indexing"). It makes one sub-job for
+each branch that has a `Jenkinsfile` at its root. In our repository, only
+`01_build_systems/04_build_pipeline_as_a_code` has a `Jenkinsfile` now.
+Later item branches start from this branch, so they also get a sub-job.
 
 ## Discussion
 
-Benefits of CI:
+Benefits of a Pipeline job:
 
-- Jenkins builds every commit. A broken change shows a short time after
-  the push.
-- All builds use the same environment, not the environment of one
-  developer.
+- Git shows who changed the build, when and why.
+- To go back to an earlier build, revert the commit.
+- The build recipe is in the repository, with the source code.
+- A pull request review can discuss changes to the build.
+- AI agents can help to write a `Jenkinsfile`.
 
-Problems with this Freestyle job:
+Problems:
 
-- The job configuration is in Jenkins, at
-  `/var/lib/jenkins/jobs/myapp-build/config.xml`, not in the repository.
-  If the Jenkins server is lost, the job is lost.
-- There is no history of who changed the build steps, or why.
-- To make the same job on a second Jenkins, you must click through the UI
-  again.
-
-Pipeline as code (the next tutorial) solves these three problems.
+- You must learn the Groovy syntax and the available steps. The
+  **Pipeline Syntax** link in the job helps you find steps.
 
 ## Questions for your agent
 
-- Where does Jenkins keep the job configuration, and why is that important
-  for reproducibility?
-- What does `echo $?` print? How does Jenkins use exit codes to decide if a
-  step failed?
-- If the Jenkins server is lost, what can you make again from the
-  repository only?
+- What is the difference between a Freestyle job and a Pipeline job? Why
+  is the Pipeline job "infrastructure as code"?
+- What does `tools { go "1.27.3" }` do when the pipeline runs?
+- Where would you add a stage that runs unit tests before the build?
+- What does a Multibranch Pipeline give you that a Pipeline job does not?
+- What is the difference between `pipeline { }` (declarative) and
+  `node { }` (scripted)?
