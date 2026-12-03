@@ -1,0 +1,7 @@
+{"at": "2026-12-03T05:47:42.402290+00:00", "phase": "prior_play_destroyed", "id": "6b11026cbad28ee04104ac8b"}
+{"at": "2026-12-03T05:47:45.263846+00:00", "phase": "play_created", "id": "6b11027f131d3539c71579f4", "running": true, "active": true, "createdAt": "2026-12-03T05:47:43.279Z"}
+{"at": "2026-12-03T05:48:05.349372+00:00", "phase": "seed_queued"}
+{"at": "2026-12-03T05:48:14.573679+00:00", "phase": "ssh_and_systemd_ready", "reused_credential": false}
+{"at": "2026-12-03T05:48:15.452436+00:00", "phase": "deploy_queued"}
+{"at": "2026-12-03T05:48:42.923658+00:00", "phase": "deploy_verified", "build": {"_class": "org.jenkinsci.plugins.workflow.job.WorkflowRun", "building": false, "duration": 18781, "number": 1, "result": "SUCCESS", "timestamp": 1796276903516}}
+{"at": "2026-12-03T05:48:50.313610+00:00", "phase": "reboot_verified", "previous_boot_id": "3ea677d0-3af0-42cf-81bd-c93ceedbff9e"}

@@ -1,0 +1,26 @@
+Jenkins open: 9.31 s
+Jenkins tab 4609FFB05F1A30C40C582530AE0AC9DA: https://6b10ffe8131d3539c714b1c8-9fc9bd.node-ap-b1d4.iximiuz.com/ (signed in as admin)
+pasted 21 lines
+laborant
+Credential creation HTTP 200
+__END_55f09769__
+laborant@jenkins:~$
+python3 /tmp/02_01-term.py jenkins < /tmp/02_01-credential.sh  0.64s user 0.13s system 49% cpu 1.533 total
+pasted 24 lines
+Created symlink /etc/systemd/system/multi-user.target.wants/main.service → /etc/systemd/system/main.service.
+enabled
+active
+{"Name":"Hello","Description":"esauflores","Url":"localhost:4444"}
+a7ce1dbb-78cb-4b52-b7ae-c4eb17315c7c
+active
+__END_393fd274__
+laborant@target:~$
+python3 /tmp/02_01-term.py target < /tmp/02_01-service.sh  0.51s user 0.09s system 68% cpu 0.878 total
+pasted 3 lines
+c348c00e-4f3e-4a44-b2cb-46f722a36370
+enabled
+active
+{"Name":"Hello","Description":"esauflores","Url":"localhost:4444"}
+__END_586efc83__
+laborant@jenkins:~$
+python3 /tmp/02_01-term.py jenkins <<<''  0.48s user 0.10s system 67% cpu 0.864 total

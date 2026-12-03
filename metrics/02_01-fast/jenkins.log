@@ -1,0 +1,94 @@
+Started by user admin
+[Pipeline] Start of Pipeline
+[Pipeline] node
+Running on Jenkins in /var/lib/jenkins/jobs/myapp/workspace
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Declarative: Tool Install)
+[Pipeline] tool
+[Pipeline] envVarsForTool
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Checkout)
+[Pipeline] tool
+[Pipeline] envVarsForTool
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] git
+The recommended git tool is: NONE
+No credentials specified
+Cloning the remote Git repository
+Cloning repository https://github.com/esauflores/cs406bkk-ai-assisted-devops.git
+ > git init /var/lib/jenkins/jobs/myapp/workspace # timeout=10
+Fetching upstream changes from https://github.com/esauflores/cs406bkk-ai-assisted-devops.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.43.0'
+ > git fetch --tags --force --progress -- https://github.com/esauflores/cs406bkk-ai-assisted-devops.git +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git config remote.origin.url https://github.com/esauflores/cs406bkk-ai-assisted-devops.git # timeout=10
+ > git config --add remote.origin.fetch +refs/heads/*:refs/remotes/origin/* # timeout=10
+Avoid second fetch
+ > git rev-parse refs/remotes/origin/01_build_systems/05_unit_testing^{commit} # timeout=10
+Checking out Revision 94230fb0d9f8960857c970abc4d5d1854117117d (refs/remotes/origin/01_build_systems/05_unit_testing)
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 94230fb0d9f8960857c970abc4d5d1854117117d # timeout=10
+ > git branch -a -v --no-abbrev # timeout=10
+ > git checkout -b 01_build_systems/05_unit_testing 94230fb0d9f8960857c970abc4d5d1854117117d # timeout=10
+Commit message: "Add the 01_05 README"
+First time build. Skipping changelog.
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] stage
+[Pipeline] { (Test)
+[Pipeline] tool
+[Pipeline] envVarsForTool
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ go test ./...
+ok  	github.com/esauflores/cs406bkk-ai-assisted-devops	0.002s
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] stage
+[Pipeline] { (Build)
+[Pipeline] tool
+[Pipeline] envVarsForTool
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ go build -o main main.go
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] stage
+[Pipeline] { (Deploy)
+[Pipeline] tool
+[Pipeline] envVarsForTool
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] withCredentials
+Masking supported pattern matches of $SSH_KEY
+[Pipeline] {
+[Pipeline] sh
++ set +x
+{"Name":"Hello","Description":"esauflores","Url":"localhost:4444"}
+Service restarted and running binary matches the build.
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] End of Pipeline
+Finished: SUCCESS

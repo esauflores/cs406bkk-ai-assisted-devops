@@ -333,3 +333,67 @@ playground to stay within the site limit. Earlier attempts stopped during
 playground cleanup, Jenkins tab selection, or launcher setup.
 
 The launcher is in `metrics/round14-live/round14.py`.
+
+## 02_01 Deploy Artifact live measurements
+
+On 2026-12-03, the old playground was destroyed and a fresh playground
+ran the tutorial. The cold Unit 01 build took 21.569 s. The time from
+playground creation to the final Jenkins build result was 278.0 s.
+This includes setup, the target reboot, the benchmark, and the final build.
+
+The benchmark alternated the two Deploy stages on the same playground
+with a warm Go cache. Both stages used `target-ssh` and strict host key
+checking. The optimized stage reused the SSH connection for the copy and
+restart.
+
+| Jenkins timing | Baseline mean | Optimized mean | Reduction |
+|---|---:|---:|---:|
+| Deploy stage | 0.910 s | 0.595 s | 34.6% |
+| Full pipeline | 2.569 s | 2.170 s | 15.5% |
+
+Each mean uses two builds. All four builds passed. The stage from the
+updated README also passed in build 6. It ran in the lab's inline Pipeline
+configuration and checked out the Unit 01 branch. Each run confirmed a
+new service process, a matching binary checksum, and an HTTP response.
+The boot ID changed and the service returned after reboot. The lab lists
+zero automated tasks.
+
+[Build timings](metrics/02_01-live/builds.jsonl) ·
+[Service and reboot output](metrics/02_01-live/run.log)
+
+### 02_01 single-deploy rerun
+
+Only 33.1 s of the initial 278.0 s was Jenkins build execution. The first
+build started 90.9 s after playground creation. Another 78.4 s passed
+between that build and the first timed redeploy. Those intervals included
+manual setup, the demo, the reboot, and benchmark preparation.
+
+The rerun queued the seed job before it configured SSH and systemd. It
+enabled the service before the binary arrived. One Jenkins run checked
+out the app, tested it, built it, copied the artifact, and started the
+service. The runner confirmed that the app returned after a target reboot.
+
+| Milestone | Time from playground creation |
+|---|---:|
+| Seed job queued | 22.1 s |
+| SSH and systemd ready | 31.3 s |
+| Build and deploy queued | 32.2 s |
+| Deploy verified | 59.6 s |
+| Reboot verified | 67.0 s |
+
+This test session was 75.9% shorter than the first session. It used a
+single deploy and skipped the separate manual copy and benchmark builds.
+Its 67.0 s elapsed time was within the 62.4–72.5 s range for Unit 01 in
+Round 14. The fast path uses the same Deploy stage as the manual walkthrough.
+
+Run the fast path from the repository root in a signed-in Misu session.
+
+```sh
+python3 metrics/02_01-fast/run.py
+```
+
+Add `--replace` to destroy an active 02_01 playground before the run.
+
+[Timing log](metrics/02_01-fast/events.jsonl) ·
+[Jenkins log](metrics/02_01-fast/jenkins.log) ·
+[Reboot check](metrics/02_01-fast/reboot.log)

@@ -3,6 +3,7 @@
 - Status: Live validation passed on 2026-12-03.
 - [Lab page](https://labs.iximiuz.com/tutorials/simple-artifact-deploy-cs406bkk26-7728eb05)
 - Checks: the lab lists no automated tasks. Verify the HTTP response and service restart.
+- [Single-deploy runner and timings](../../OPTIMIZATIONS.md#0201-single-deploy-rerun)
 
 ### Step 1. Build the artifact
 
