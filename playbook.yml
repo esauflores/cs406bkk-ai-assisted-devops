@@ -1,0 +1,32 @@
+- name: Deploy the application
+  hosts: targets
+  tasks:
+    - name: Copy the artifact
+      ansible.builtin.copy:
+        src: main
+        dest: /home/laborant/main
+        mode: '0755'
+      notify: Restart main.service
+
+    - name: Install the service unit
+      become: true
+      ansible.builtin.copy:
+        src: main.service
+        dest: /etc/systemd/system/main.service
+        mode: '0644'
+      notify: Restart main.service
+
+    - name: Start and enable the service
+      become: true
+      ansible.builtin.systemd:
+        name: main.service
+        daemon_reload: true
+        state: started
+        enabled: true
+
+  handlers:
+    - name: Restart main.service
+      become: true
+      ansible.builtin.systemd:
+        name: main.service
+        state: restarted

@@ -1,83 +1,60 @@
-# SSH Public and Private Keys (tutorial)
+# Deploy with Ansible (tutorial)
 
-- Status. Live validation passed on 2026-12-03. The lab lists 0 automated checks.
-- [Lab page](https://labs.iximiuz.com/tutorials/ssh-public-private-keys-cs406bkk26-76406e15)
-- Checks. Verify the host fingerprint, explicit key login, and SSH agent login.
+- Status. Live validation pending.
+- [Lab page](https://labs.iximiuz.com/tutorials/deploy-with-ansible-cs406bkk26-8585fb30)
+- Checks. `lab_ssh_host` and `lab_ssh_jenkins` initialize SSH. `verify_run` checks the application.
 
-### Step 1. Generate the client key
+### Step 1. Verify the provisioned SSH connection
 
-On **source**, generate an Ed25519 key for this lab. The prompt on this
-machine shows `laborant@jenkins`.
-
-```sh
-mkdir -p -m 700 ~/.ssh
-test -f ~/.ssh/mykey || ssh-keygen -t ed25519 -N '' -f ~/.ssh/mykey
-chmod 600 ~/.ssh/mykey
-cat ~/.ssh/mykey.pub
-```
-
-Copy the complete public key line. Keep the private key on **source**.
-
-### Step 2. Authorize the public key on the target
-
-On **target**, replace `PASTE_PUBLIC_KEY_HERE` with the public key from
-Step 1. Append it on its own line to preserve the existing tunnel key.
+On **jenkins**, check Ansible and SSH. The lab supplies the deployment key
+and the Jenkins credential `target-ssh`.
 
 ```sh
-mkdir -p ~/.ssh
-chmod 700 ~/.ssh
-touch ~/.ssh/authorized_keys
-chmod 600 ~/.ssh/authorized_keys
-key='PASTE_PUBLIC_KEY_HERE'
-grep -qxF "$key" ~/.ssh/authorized_keys || printf '\n%s\n' "$key" >> ~/.ssh/authorized_keys
+ansible-playbook --version
+ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
+    -i ~/.ssh/jenkins laborant@target whoami
 ```
 
-### Step 3. Verify the target host key
+Expect an Ansible version and `laborant`.
 
-Read the host public key and fingerprint from the **target** console.
+### Step 2. Deploy twice with Ansible
+
+On **jenkins**, clone the course branch and build the application.
 
 ```sh
-cat /etc/ssh/ssh_host_ed25519_key.pub
-ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+git clone --branch 02_deployment_fundamentals/03_deploy_with_ansible \
+    https://github.com/esauflores/cs406bkk-ai-assisted-devops.git ansible-app
+cd ansible-app
+go build -o main .
+ansible-playbook -i hosts.ini --private-key "$HOME/.ssh/jenkins" --user laborant playbook.yml
+ansible-playbook -i hosts.ini --private-key "$HOME/.ssh/jenkins" --user laborant playbook.yml
 ```
 
-On **source**, replace `PASTE_HOST_KEY_DATA_HERE` with the second field of
-the host public key. Add the host key to `known_hosts`.
+The first run installs the artifact and service. The second run must
+report `changed=0`. The handler restarts the service when the artifact or
+unit file changes. The inventory keeps strict host verification. Each
+caller supplies its key as a command option.
+
+### Step 3. Verify the service after a reboot
+
+On **target**, record the boot ID and verify the service before you reboot.
 
 ```sh
-host_line='target ssh-ed25519 PASTE_HOST_KEY_DATA_HERE'
-touch ~/.ssh/known_hosts
-chmod 600 ~/.ssh/known_hosts
-grep -qxF "$host_line" ~/.ssh/known_hosts || printf '%s\n' "$host_line" >> ~/.ssh/known_hosts
-ssh-keygen -F target -f ~/.ssh/known_hosts | ssh-keygen -lf -
+cat /proc/sys/kernel/random/boot_id
+systemctl is-enabled main.service
+systemctl is-active main.service
+curl -fsS http://localhost:4444/
 ```
 
-Confirm that the fingerprint matches the one from the **target** console.
+Run `sudo reboot` on **target**. After the terminal reconnects, repeat the
+checks. Expect a different boot ID, `enabled`, `active`, and the JSON response.
 
-### Step 4. Test both login methods
+### Step 4. Deploy from Jenkins
 
-On **source**, connect with the private key. Expect `laborant` and `target`
-on separate lines.
+In Jenkins, run **seedRemote** with the course repository URL and branch
+`02_deployment_fundamentals/03_deploy_with_ansible`. Run **myapp** twice.
+Its `Jenkinsfile` binds `target-ssh` and passes the key to Ansible.
 
-```sh
-ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes \
-    -o IdentitiesOnly=yes -i ~/.ssh/mykey laborant@target 'id -un; hostname'
-```
-
-Start an SSH agent in a subshell and add the same key. The agent supplies
-the key, and the subshell stops the agent when the check ends.
-
-```sh
-(
-    set -e
-    eval "$(ssh-agent -s)"
-    trap 'ssh-agent -k >/dev/null' EXIT
-    ssh-add ~/.ssh/mykey
-    ssh-add -l
-    ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes \
-        -o IdentityFile=none laborant@target 'id -un; hostname'
-)
-```
-
-Expect `laborant` and `target` again. Use this key setup as the basis for
-the deployment credential in [02 01](https://github.com/esauflores/cs406bkk-ai-assisted-devops/blob/02_deployment_fundamentals/01_deploy_artifact/README.md).
+Expect `SUCCESS` and a `PLAY RECAP` in both builds. The second build must
+report `changed=0`. Confirm the JSON response in the **App** tab and check
+that `verify_run` passes.

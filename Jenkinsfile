@@ -32,13 +32,7 @@ pipeline {
                     keyFileVariable: 'SSH_KEY',
                     usernameVariable: 'SSH_USER'
                 )]) {
-                    sh '''
-                        set +x
-                        scp -o StrictHostKeyChecking=no -i "$SSH_KEY" \
-                            main "$SSH_USER@target:main.new"
-                        ssh -o StrictHostKeyChecking=no -i "$SSH_KEY" "$SSH_USER@target" \
-                            'mv -f ~/main.new ~/main && sudo -n systemctl restart main.service'
-                    '''
+                    sh 'ansible-playbook -i hosts.ini --private-key "$SSH_KEY" --user "$SSH_USER" playbook.yml'
                 }
             }
         }
