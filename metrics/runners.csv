@@ -1,0 +1,16 @@
+session,description,model,messages,in,cache_write,cache_read,out,cost_index,usd,wall_s
+c58088ca-4a2e-4fbe-9e0d-9cce9432bf8b,Run 01_01 Part A blocks,claude-haiku-5-5,12,24,41759,409810,5426,120334,,83
+c58088ca-4a2e-4fbe-9e0d-9cce9432bf8b,Run 01_01 Part B blocks,claude-haiku-5-5,15,30,24218,558671,5240,112370,,316
+c58088ca-4a2e-4fbe-9e0d-9cce9432bf8b,Run 01_02 Part A,claude-haiku-5-5,16,32,39593,553178,4691,128296,,83
+c58088ca-4a2e-4fbe-9e0d-9cce9432bf8b,Run 01_02 Part B,claude-haiku-5-5,17,34,25074,637636,5574,123010,,289
+c58088ca-4a2e-4fbe-9e0d-9cce9432bf8b,Run 01_03 Part A,claude-haiku-5-5,8,16,18644,267248,2202,61056,,35
+c58088ca-4a2e-4fbe-9e0d-9cce9432bf8b,Run 01_03 Part B,claude-haiku-5-5,6,12,17062,191277,1380,47367,,34
+c58088ca-4a2e-4fbe-9e0d-9cce9432bf8b,Run 01_03 v2 blocks 1-2,claude-haiku-5-5,4,8,19010,118975,1449,42913,,25
+c58088ca-4a2e-4fbe-9e0d-9cce9432bf8b,R2 01_01 all blocks,claude-haiku-5-5,4,8,40132,101531,3282,76736,,98
+c58088ca-4a2e-4fbe-9e0d-9cce9432bf8b,R2 01_04 block 2,claude-haiku-5-5,4,8,16601,118799,1021,37744,,23
+c58088ca-4a2e-4fbe-9e0d-9cce9432bf8b,R2 01_05 block 6,claude-haiku-5-5,6,12,17139,189151,1363,47166,,20
+c58088ca-4a2e-4fbe-9e0d-9cce9432bf8b,R2 01_02 all blocks,claude-haiku-5-5,4,8,20609,120628,2533,50497,,93
+c58088ca-4a2e-4fbe-9e0d-9cce9432bf8b,R2 01_03 block 1,claude-haiku-5-5,4,8,16516,118731,762,36336,,13
+c58088ca-4a2e-4fbe-9e0d-9cce9432bf8b,R2 01_03 block 2,claude-haiku-5-5,4,8,16399,118809,1051,37643,,25
+c58088ca-4a2e-4fbe-9e0d-9cce9432bf8b,R3 01_01 all blocks,claude-haiku-5-5,3,6,36810,65314,2071,62905,,66
+c58088ca-4a2e-4fbe-9e0d-9cce9432bf8b,R3 01_02 all blocks,claude-haiku-5-5,3,6,18031,84439,2433,43154,,69
