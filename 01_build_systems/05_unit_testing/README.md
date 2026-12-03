@@ -37,17 +37,48 @@ The response logic is inside `handler`, mixed with the HTTP code. To test
 it, you must start a server and send a request. Move the logic into its own
 function, so that a test can call it directly.
 
-In `main.go`, add `SimpleFactory` and use it in `handler`:
+In `main.go`, add `SimpleFactory` and use it in `handler`. This command
+writes the full file. Only the `SimpleFactory` function and the first line
+of `handler` change:
 
-```go
+```sh
+cd ~/Projects/ai-assisted-devops-2026-work
+cat > main.go <<'EOF'
+package main
+
+import (
+    "encoding/json"
+    "fmt"
+    "log"
+    "net/http"
+)
+
+type Simple struct {
+    Name        string
+    Description string
+    Url         string
+}
+
 func SimpleFactory(host string) Simple {
     return Simple{"Hello", "esauflores", host}
 }
 
 func handler(w http.ResponseWriter, r *http.Request) {
     simple := SimpleFactory(r.Host)
-    // the rest of handler does not change
+
+    jsonOutput, _ := json.Marshal(simple)
+
+    w.Header().Set("Content-Type", "application/json")
+
+    fmt.Fprintln(w, string(jsonOutput))
 }
+
+func main() {
+    fmt.Println("Server started on port 4444")
+    http.HandleFunc("/", handler)
+    log.Fatal(http.ListenAndServe(":4444", nil))
+}
+EOF
 ```
 
 When you cannot write a test for some code, change the shape of the code

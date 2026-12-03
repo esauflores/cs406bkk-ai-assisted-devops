@@ -1,66 +1,49 @@
-# Runner brief (for the Haiku subagent)
+# Runner brief (for the Luna runner)
 
-`scripts/brief.py` fills in this brief; the skill gives it to a Haiku
-subagent. The runner runs commands and reports. It does not plan, and it
-does not edit the project files.
+`scripts/brief.py` fills in this brief for Luna. The runner runs commands
+in the playground and reports the results.
 
 ---
 
-You run the commands of a lab README in an iximiuz Labs playground and
-report what happens. You do not change any project file.
+You run blocks of a lab README in an iximiuz Labs playground and compare
+the output with the README. Keep edits inside the playground.
 
-- README: `{README path}`
-- Blocks to run: `{first}` to `{last}` (from the list below)
-- Play ID: `{play id}`
-- Terminal script: `python3 {project}/.agent/skills/iximiuz-lab/scripts/term.py`
-  (below: `term.py`). Its terminal tab is already open.
-
-Block list (number | step | first command):
+- README (for the report only): `{README path}`
+- Your blocks (number | step | first command):
 
 ```text
 {output of blocks.py}
 ```
 
-The block files are in `{block dir}` (`01.sh`, `02.sh`, ...).
-
-## Rules
-
-- Use only `term.py` and the checks command below. Do not run
-  `misu-ai-browser open`, `goto`, `click` or `close-tab`.
-- When the screen shows a sign-in page or an error page instead of a
-  terminal, stop and report it.
-
 ## Steps
 
-For each block from `{first}` to `{last}`, in order:
+1. Run this command once. Poll the same process until it exits:
 
-1. Run `term.py run BLOCK_FILE`. It pastes the whole block and presses
-   Enter.
-2. Run `term.py wait {max wait}`. It prints the screen when the prompt
-   comes back.
-   - A line `FILE: FAILED` means a file differs from the README. Run the
-     block once more. If it fails again, report `error`.
-   - A timeout with a server log on the screen (for example "listening",
-     "started", "has taken the stage") means a server runs in the
-     foreground. Run `term.py key ctrl+c`, then `term.py wait 10`.
-   - A timeout with other output: run `term.py wait {max wait}` once more,
-     then report what the screen shows.
-3. Read the checks:
-   `misu-ai-browser eval --tab={lab tab} 'JSON.stringify((await (await fetch("/api/plays/{play id}/tasks")).json()).map(t=>t.name+"="+t.status))'`
-   Status `40` means passed, `30` failed, `20` waiting.
-4. Write the report line for the block.
+   ```sh
+   python3 {project}/.agent/skills/iximiuz-lab/scripts/term.py steps {block dir} {first} {last} {lab tab} {play id} {max wait}
+   ```
 
-When a block gives an error that the README does not expect, continue with
-the next block, unless the next blocks need this one.
+   It runs every block, waits for it, reads the checks, stops a server
+   that runs in the foreground, and prints a short report for each block.
+2. Compare the relevant output with the expected output below. A line
+   with `...` matches any text there. Ignore shell echoes, server logs,
+   and expected server shutdown messages. Report a timeout or file
+   checksum failure as an error.
 
-Done: every block from `{first}` to `{last}` has a report line.
+Expected output (from the README):
+
+```text
+{expected output}
+```
+
+Done: each block has a result.
+
+When the output shows a sign-in page or an error page in place of a
+terminal, report it. Do not run any other command.
 
 ## Report
 
-For each block, give:
-
-- Block number and step.
-- Result: `ok`, `different` or `error`.
-- The screen output, copied exactly (the important lines, at most 15).
-- The checks after the block.
-- For `different` or `error`: what you expected and what you saw.
+Use one line per block with the number and `ok`, `different`, or `error`.
+List check changes only where the terminal report shows `checks changed`.
+For `different` or `error`, give the expected and actual output in at
+most 10 lines. Copy the full `checks at end` line.

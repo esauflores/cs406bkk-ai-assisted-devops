@@ -214,11 +214,14 @@ ruby app.rb
 The server runs in the foreground. It prints log lines from WEBrick and
 Sinatra, with the port 4444.
 
-Open the **App** tab. It shows:
+From a second terminal, run `curl localhost:4444`. The response shows
+the local URL:
 
 ```text
-{"name":"Hello","description":"World","Url":"https://<play-id>-<suffix>.node-<region>.iximiuz.com/"}
+{"name":"Hello","description":"World","Url":"http://localhost:4444/"}
 ```
+
+The **App** tab shows the playground's public URL in the `Url` field.
 
 This JSON is different from the Go app in two ways:
 

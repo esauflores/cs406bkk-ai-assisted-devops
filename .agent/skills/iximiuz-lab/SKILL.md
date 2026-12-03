@@ -12,6 +12,14 @@ user's account). Read the `misu-ai-browser` skill for its commands. When a
 page shows "JOIN TRAINING" or a sign-in form, the session has expired: ask
 the user to sign in in that Brave window.
 
+## One item in each session
+
+Do one item (one tutorial or one challenge) in each session. A long
+conversation makes each turn read more cached tokens, and the cost of an
+item grows with it. At the end of an item, tell the user the next item,
+and ask them to start a new session (`/clear`) for it. This skill, the
+item READMEs and the root `README.md` index carry all the context.
+
 ## Add an item to this project
 
 An item is one tutorial or challenge of the training program. Do these steps
@@ -55,31 +63,52 @@ in order. Each step ends at its **done** line.
    - for a server that runs in the foreground: what the **App** tab shows,
      and "To stop the server, push `Ctrl+C`";
    - files made with a quoted heredoc (`cat > FILE <<'EOF'`), with the file
-     text exactly as in the description;
+     text exactly as in the description. A change to a file is also a `sh`
+     block: write the full file with a heredoc, or use `sed`. A `go` or
+     other code block is not run, so the steps after it fail;
    - the questions of the item, as a list.
 
    Write in ASD-STE100 Simplified Technical English, at about 80%.
    Set the status to "not tested yet". Done: each check of step 4 has a
    step in the README.
 6. **Update the index.** Add the item to the table in the root `README.md`.
-7. **Test it, when the user asks.** A Haiku subagent (the runner) runs the
-   commands; you keep the plan and the README.
+7. **Test it, when the user asks.** Use Luna for the runner. Keep the plan and the README in the main session.
+   0. Replay the code blocks offline first, before you start the lab:
+      `python3 .agent/skills/iximiuz-lab/scripts/replay.py FOLDER/README.md
+      ITEM_BRANCH PREVIOUS_BRANCH`. It compares work-folder blocks with the item branch.
+      Add `--local` if the origin tracking refs match the branches under test.
+      Fix errors before the lab. A `SKIP` result means the item needs live checks.
    1. Start the lab and run `term.py open` (see "Drive the lab"). Get the
       play ID from the API, and the lab tab ID from `misu-ai-browser tabs`.
    2. Split the README:
       `python3 .agent/skills/iximiuz-lab/scripts/blocks.py FOLDER/README.md BLOCK_DIR`.
-   3. Fill in [`runner.md`](runner.md) with
-      `scripts/brief.py` (see its `--help` lines) and start the runner with
-      the Agent tool, `model: haiku`. Give it one part of the README at a
-      time (for example Part A), so each report stays short.
+   3. Generate the brief with `scripts/brief.py`. Give Luna the blocks
+      between two UI steps. For 1 or 2 blocks, run `term.py steps` directly.
+      For a Luna runner, save its JSON log and measure its elapsed time.
+
+      ```sh
+      time codex exec --ephemeral --json \
+        -m gpt-6-luna - < brief.md > runner.jsonl
+      ```
+
    4. Read the report. For each `different` or `error` line, find the cause
       and correct the README. When the cause is not clear, run the block
       yourself with `term.py`.
-   5. Repeat 3 and 4 for each part.
-   6. Bring the lab page back: run `term.py close`. It closes the terminal
+   5. Repeat 3 and 4 for each part. If the next commands are known, run
+      them together with `scripts/phase.py LOG ITEM PHASE STEP COMMAND ::: STEP COMMAND`.
+      Use the same log for setup, execution, and final verification.
+      The phase stops at the first command failure. Read the final lab
+      check result separately from the command exit code.
+   6. Read the runner usage with `scripts/runner-metrics.py --codex-json runner.jsonl`.
+      Record the item, model, usage, and elapsed time from `time`.
+      Use a separate log path for each runner. Record the terminal time
+      from the report, and keep the orchestrator outside the runner totals.
+   7. Bring the lab page back: run `term.py close`. It closes the terminal
       tab and puts the lab page in front, so the user sees it.
-   7. Verify that the item is done:
+   8. Verify that the item is done:
       `misu-ai-browser eval --file=.agent/skills/iximiuz-lab/scripts/verify-done.js`.
+      For a batch, run `python3 scripts/wait-checks.py LAB_TAB PLAY_ID`
+      from the skill directory. Continue when it exits 0.
       It gives `done: true` when every check has status 40, the header
       shows **Tasks N/N**, and the item is ready:
       - a tutorial shows the **COMPLETE** button. Tell the user the counter
@@ -95,16 +124,27 @@ in order. Each step ends at its **done** line.
 ## Drive the lab
 
 - **Start**: click **START TUTORIAL** or **START SOLVING** on the item page.
+  An item that is already done shows **START AGAIN**: click it to test the
+  item again. **START AGAIN** changes the item status from `completed` to
+  `attempted`. The user does not need to click **COMPLETE** again for an
+  item that was completed before: do not ask for it.
   This creates a playground ("play"). It runs for 2 hours at most. All
   units use the playground `custom-jenkins-l-127630f8` (one machine,
   `jenkins`, user `laborant`).
 - **Terminal**: use `scripts/term.py` (read its docstring). On the lab
   page, click the terminal tab (named `developer` in tutorials) so its
   iframe signs in, then run `term.py open`. It opens that terminal as its
-  own Brave tab, where a script can paste and read text. Then:
-  `term.py run BLOCK_FILE` pastes a whole block in one paste and checks
-  each heredoc file with `md5sum`; `term.py wait` prints the screen when
-  the prompt comes back.
+  own Brave tab, where a script can paste and read text. Then
+  `term.py steps DIR FIRST LAST LAB_TAB PLAY` runs blocks in one call: it
+  pastes each block (with an `md5sum` check for each heredoc file), waits
+  for the prompt or a server ready line, reads the checks, stops a
+  foreground server, and prints a short report. It uses two terminals,
+  like the **+** button on the lab page: the run terminal runs the blocks,
+  and a check terminal sends `curl localhost:4444` while a foreground
+  server runs, so the report shows the real reply. The server stops before
+  the next block (the next server needs port 4444); the last block's server
+  keeps running until `term.py close`. `term.py run` and `wait`
+  do one block, for a check by hand.
 - **Why not type**: `misu-ai-browser type` loses lines when it types fast
   into the web terminal, and drops text that has newlines. One paste keeps
   every line.
@@ -122,11 +162,19 @@ in order. Each step ends at its **done** line.
 
 The course makes Jenkins jobs by hand in the web UI (Freestyle jobs, no
 Jenkinsfile), until an item says otherwise. Do the UI steps of the README
-yourself with `misu-ai-browser`. The Haiku runner does only terminal
+yourself with `misu-ai-browser`. The runner does only terminal
 blocks.
 
+- **Script**: do the UI steps with `scripts/jenkins-ui.py` (read its
+  docstring): `open` (sign in), `freestyle JOB BRANCH`, `shell JOB CMD`,
+  `pipeline JOB BRANCH`, `multibranch JOB`, `build JOB`, `wait-build JOB N`
+  and `close`. Each command clicks through the same UI pages and checks the
+  result (`config.xml`, the console). The notes below are for a step that
+  the script does not cover.
 - **Open**: on the lab page, click the **Jenkins** tab, so its iframe signs
-  in. Then open the iframe URL (without the `.auth/login?token=...` part)
+  in. `misu-ai-browser open` makes the new tab the current tab. Before you
+  click on the lab page again (for example the terminal tab before
+  `term.py open`), bring it back with `misu-ai-browser open LAB_URL`. Then open the iframe URL (without the `.auth/login?token=...` part)
   as its own Brave tab with `misu-ai-browser open URL`. Use `--tab=ID` on
   every command for that tab.
 - **Sign in**: user `admin`, password `admin` (set by JCasC in the
@@ -150,8 +198,9 @@ blocks.
   - Two inputs are named `_.name`; the visible one is the branch
     specifier.
   - The **Execute shell** box is a CodeMirror editor: click `.CodeMirror`,
-    then `misu-ai-browser type`. Check it with
-    `document.querySelector(".CodeMirror").CodeMirror.getValue()`.
+    then `misu-ai-browser type`. `CodeMirror.setValue()` changes only the
+    editor: Jenkins saves an empty command. After **Save**, check the saved
+    command in `fetch("/job/JOB/config.xml")` (`<command>`).
   - With `goto`, give the full URL; a path alone goes to `/`.
   - After `goto`, take a snapshot before you fill a field: a fill sent
     before the page is ready is lost.
@@ -162,6 +211,9 @@ blocks.
   - A Pipeline job: **Definition** and **SCM** are `select` controls
     (`Pipeline script from SCM`, `Git`); **Script Path** stays
     `Jenkinsfile`.
+- **Waits**: a `pollSCM('H/5 * * * *')` build starts up to 5 minutes after
+  a push. Do the next UI steps (for example a Multibranch job) in that
+  time, then read the build cause (`Started by an SCM change`).
 - **Multibranch jobs** encode `/` in a branch name as `%2F` in the sub-job
   name; in a URL it becomes `%252F`.
 - **Build results**: read them with the Jenkins JSON API from the Jenkins

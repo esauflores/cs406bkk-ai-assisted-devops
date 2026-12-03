@@ -126,6 +126,9 @@ The server runs in the foreground. Open the **App** tab. It shows:
 {"Name":"Hello","Description":"World","Url":"..."}
 ```
 
+The item branch already has the Part C change. When you build from it,
+the App tab shows `"Description":"esauflores"` already in this step.
+
 Check `verify_port` ("Waiting for application to run...") turns green.
 
 ## Part C: Close the CI loop by hand

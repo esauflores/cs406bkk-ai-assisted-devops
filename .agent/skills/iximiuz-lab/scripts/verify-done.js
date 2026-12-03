@@ -8,14 +8,15 @@ const kind = location.pathname.split("/")[1];          // tutorials | challenges
 const name = location.pathname.split("/")[2];
 const item = await (await fetch(`/api/${kind}/${name}`)).json();
 const playId = item.play && item.play.id;
-const checks = playId ? await (await fetch(`/api/plays/${playId}/tasks`)).json() : [];
+const tasks = playId ? await (await fetch(`/api/plays/${playId}/tasks`)).json() : [];
+const checks = Array.isArray(tasks) ? tasks : [];
 const m = document.body.innerText.match(/Tasks\s*(\d+)\s*\/\s*(\d+)/);
 const counter = m ? `${m[1]}/${m[2]}` : null;
 const completeButton = [...document.querySelectorAll("button")]
   .some(b => /^COMPLETE$/i.test(b.innerText.trim()));
 const allPassed = checks.length > 0 && checks.every(t => t.status === 40);
 JSON.stringify({
-  done: allPassed && !!m && m[1] === m[2] &&
+  done: allPassed && !!m && Number(m[1]) === checks.length && Number(m[2]) === checks.length &&
     (completeButton || ["solved", "completed"].includes(item.status)),
   counter,
   completeButton,
