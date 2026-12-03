@@ -1,247 +1,114 @@
-# Unit Testing (tutorial)
+# Deploy Artifact (tutorial)
 
-The original text is in [description.md](description.md). This file gives
-the same steps for our repository.
+- Status: Live validation passed on 2026-12-03.
+- [Lab page](https://labs.iximiuz.com/tutorials/simple-artifact-deploy-cs406bkk26-7728eb05)
+- Checks: the lab lists no automated tasks. Verify the HTTP response and service restart.
 
-- Status: tested on 2026-12-02. Check `verify_test_stage` passed. The
-  pipeline went red with a broken test and green after the revert.
-- Page: https://labs.iximiuz.com/tutorials/unit-testing-pipeline-cs406bkk26-59131654
-- Checks: 1 (`verify_test_stage`: the pipeline runs a `Test` stage, with
-  `go.mod` and `main_test.go` in the repository)
-- Repository: https://github.com/esauflores/cs406bkk-ai-assisted-devops
-- Branch: `01_build_systems/05_unit_testing`. It has `main.go`,
-  `main_test.go`, `go.mod`, `app.rb`, `Jenkinsfile` and this `README.md`
-  at the root.
+### Step 1. Build the artifact
 
-In this tutorial, you add a unit test to the Go app and a `Test` stage to
-the pipeline. When a test fails, the pipeline stops, and the `Build` stage
-does not run.
+Open the **Jenkins** tab. Sign in with the lab credentials `admin` / `admin`.
+Run **seedRemote** with **Build with Parameters**. Set `REPO` to the course
+repository URL and `BRANCH` to `01_build_systems/05_unit_testing`.
+Run the generated **myapp** job. Confirm that the Build stage produces
+`/var/lib/jenkins/jobs/myapp/workspace/main`.
 
-Our repository is different from the description:
+### Step 2. Copy and run the artifact
 
-- The job uses the item branch, not `*/main`.
-- `SimpleFactory` returns `"esauflores"` as `Description` (from 01_03), not
-  `"World"`. The test checks only `Url`.
-- In this playground, the job workspace is
-  `/var/lib/jenkins/jobs/JOB/workspace`. The check reads the files from
-  `/var/lib/jenkins/workspace/JOB`, the path in the description. Step 7
-  makes a link from that path to the real workspace.
+Read the target's Ed25519 host public key from
+`/etc/ssh/ssh_host_ed25519_key.pub` on the **target** console. Add it to
+`~/.ssh/known_hosts` on **jenkins** as a line with the format
+`target ssh-ed25519 PUBLIC_KEY`. Use the lab's existing shell identity for
+the manual copy.
 
-## Part A: Change the code
-
-Do these steps in the work folder, on the item branch.
-
-### Step 1: Refactor for testability
-
-The response logic is inside `handler`, mixed with the HTTP code. To test
-it, you must start a server and send a request. Move the logic into its own
-function, so that a test can call it directly.
-
-In `main.go`, add `SimpleFactory` and use it in `handler`:
-
-```go
-func SimpleFactory(host string) Simple {
-    return Simple{"Hello", "esauflores", host}
-}
-
-func handler(w http.ResponseWriter, r *http.Request) {
-    simple := SimpleFactory(r.Host)
-    // the rest of handler does not change
-}
-```
-
-When you cannot write a test for some code, change the shape of the code
-first. Testability is a design pressure, not a tool problem.
-
-### Step 2: Write the test
-
-Make the file `main_test.go` next to `main.go`:
+Run on **jenkins**.
 
 ```sh
-cd ~/Projects/ai-assisted-devops-2026-work
-cat > main_test.go <<'EOF'
-package main
-
-import "testing"
-
-func TestSimpleFactory(t *testing.T) {
-    f := SimpleFactory("http://localhost")
-
-    if f.Url != "http://localhost" {
-        t.Errorf("feature incorrect, got %s, want: %s ", f.Url, "http://localhost")
-    }
-}
-EOF
+scp -o BatchMode=yes -o StrictHostKeyChecking=yes \
+    /var/lib/jenkins/jobs/myapp/workspace/main laborant@target:
 ```
 
-### Step 3: Make a Go module and run the test
+Run `~/main` on **target**. Open the **App** tab to check the JSON response.
+Press Ctrl+C in the target terminal before you start the systemd service.
+
+### Step 3. Configure Jenkins SSH access
+
+Check for `target-ssh` under **Manage Jenkins → Credentials → System →
+Global credentials**. If the credential exists, reuse it and go to Step 4.
+If it is absent, create a key at
+`~/.ssh/jenkins` on **jenkins** as shown in the SSH tutorial.
+[SSH Public and Private Keys](https://labs.iximiuz.com/tutorials/ssh-public-private-keys-cs406bkk26-76406e15)
+
+On **target**, set the mode of `~/.ssh/authorized_keys` to `600`. Append the
+deployment public key on a new line. Keep the existing tunnel key. Check
+that the deployment key works from **jenkins**.
 
 ```sh
-cd ~/Projects/ai-assisted-devops-2026-work
-test -f go.mod || go mod init github.com/esauflores/cs406bkk-ai-assisted-devops
-go mod edit -go=1.27.3
-go mod tidy
-go test ./...
+ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -i ~/.ssh/jenkins laborant@target whoami
 ```
 
-Expected output:
+Expect `laborant`. In Jenkins, add an **SSH Username with private key**
+credential with ID `target-ssh` and username `laborant`. Enter the deployment
+private key in the credential form.
 
-```text
-ok  	github.com/esauflores/cs406bkk-ai-assisted-devops	0.002s
-```
-
-- `go mod init` makes `go.mod`, with the module path and the Go version.
-- `go mod edit -go=1.27.3` sets the Go version to the version in Jenkins.
-  Without it, `go mod init` writes the version of your local Go.
-- `go mod tidy` finds the dependencies. This app uses only the standard
-  library, so there is no `go.sum`.
-
-If the test cannot find `SimpleFactory`, do Step 1 first.
-
-### Step 4: Add a Test stage
-
-Add a `Test` stage before the `Build` stage in the `Jenkinsfile`:
+### Step 4. Install the service on target
 
 ```sh
-cd ~/Projects/ai-assisted-devops-2026-work
-cat > Jenkinsfile <<'EOF'
-pipeline {
-    agent any
+sudo tee /etc/systemd/system/main.service >/dev/null <<'UNIT'
+[Unit]
+Description=My Application Service
+After=network.target
 
-    triggers {
-        pollSCM('H/5 * * * *')   // look at the repository about every 5 minutes
-    }
+[Service]
+User=laborant
+ExecStart=/home/laborant/main
+Restart=on-failure
 
-    tools {
-        go "1.27.3"
-    }
+[Install]
+WantedBy=multi-user.target
+UNIT
+sudo systemctl daemon-reload
+sudo systemctl enable --now main.service
+systemctl is-enabled main.service
+systemctl is-active main.service
+curl -fsS http://localhost:4444/
+```
 
-    stages {
-        stage('Test') {
-            steps {
-                sh "go test ./..."
-            }
-        }
-        stage('Build') {
-            steps {
-                sh "go build -o main main.go"
-            }
+Expect `enabled`, `active`, and a JSON response. As `laborant`, run
+`sudo -n systemctl restart main.service` to check the permission used by
+Jenkins. Record `/proc/sys/kernel/random/boot_id` and reboot **target**.
+Confirm that the boot ID changes. Repeat the three service checks.
+
+### Step 5. Run the deployment pipeline
+
+Run **seedRemote** again with the same `REPO`. Set `BRANCH` to
+`02_deployment_fundamentals/01_deploy_artifact`. This updates **myapp** to load
+the Deploy stage from the branch. The pipeline runs one build of this job
+at a time. [Jenkinsfile](https://github.com/esauflores/cs406bkk-ai-assisted-devops/blob/02_deployment_fundamentals/01_deploy_artifact/Jenkinsfile)
+
+The Deploy stage copies the artifact to a temporary file. It then replaces
+the installed binary and restarts the service. In this lab, Jenkins uses
+`StrictHostKeyChecking=no` to accept a new host key without a prompt.
+
+```groovy
+stage('Deploy') {
+    steps {
+        withCredentials([sshUserPrivateKey(
+            credentialsId: 'target-ssh',
+            keyFileVariable: 'SSH_KEY',
+            usernameVariable: 'SSH_USER'
+        )]) {
+            sh '''
+                set +x
+                scp -o StrictHostKeyChecking=no -i "$SSH_KEY" \
+                    main "$SSH_USER@target:main.new"
+                ssh -o StrictHostKeyChecking=no -i "$SSH_KEY" "$SSH_USER@target" \
+                    'mv -f ~/main.new ~/main && sudo -n systemctl restart main.service'
+            '''
         }
     }
 }
-EOF
 ```
 
-### Step 5: Commit and push
-
-```sh
-cd ~/Projects/ai-assisted-devops-2026-work
-git add main.go main_test.go go.mod Jenkinsfile
-git commit -m "Extract SimpleFactory, test it, and run the tests before the build"
-git push
-```
-
-Add `go.sum` only if it exists.
-
-## Part B: Run the pipeline
-
-### Step 6: Make the Pipeline job
-
-Each new playground has a new, empty Jenkins. The repository stays, but the
-jobs do not. Make the job again:
-
-1. Open the **Jenkins** tab. Sign in with `admin` / `admin`.
-2. Click **New Item**. Type the name `myapp-build-pipeline`. Select
-   **Pipeline**, then click **OK**.
-3. In **Pipeline** > **Definition**, select **Pipeline script from SCM**.
-4. In **SCM**, select **Git**.
-5. In **Repository URL**, type
-   `https://github.com/esauflores/cs406bkk-ai-assisted-devops.git`.
-6. In **Branch Specifier**, type `*/01_build_systems/05_unit_testing`.
-7. Keep **Script Path** as `Jenkinsfile`. Click **Save**.
-
-### Step 7: Build
-
-Click **Build Now**. The build shows two green stages: `Test`, then `Build`.
-This first build also registers the `pollSCM` trigger, so later pushes
-start builds by themselves. The console output includes:
-
-```text
-[Pipeline] { (Test)
-+ go test ./...
-ok  	github.com/esauflores/cs406bkk-ai-assisted-devops	0.002s
-[Pipeline] { (Build)
-+ go build -o main main.go
-Finished: SUCCESS
-```
-
-Then make the workspace path that the check reads. Run this in the
-terminal of the `jenkins` machine. The files belong to the `jenkins` user,
-so use `sudo -u jenkins`:
-
-```sh
-sudo -u jenkins mkdir -p /var/lib/jenkins/workspace
-sudo -u jenkins ln -sfn /var/lib/jenkins/jobs/myapp-build-pipeline/workspace /var/lib/jenkins/workspace/myapp-build-pipeline
-sudo -u jenkins ls /var/lib/jenkins/workspace/myapp-build-pipeline/
-```
-
-Expected output: `Jenkinsfile  README.md  app.rb  go.mod  main  main.go
-main_test.go`.
-
-Check `verify_test_stage` turns green in about 10 seconds.
-
-## Part C: See a red pipeline
-
-### Step 8: Break the test on purpose
-
-Change the expected value in `main_test.go`, then push:
-
-```sh
-cd ~/Projects/ai-assisted-devops-2026-work
-sed -i 's|if f.Url != "http://localhost"|if f.Url != "http://wrong-host-on-purpose"|' main_test.go
-git commit -am "Break the test on purpose"
-git push
-```
-
-Click **Build Now** (or wait 5 minutes or less for the poll). The `Test`
-stage goes red, and the `Build` stage does not run:
-
-```text
---- FAIL: TestSimpleFactory (0.00s)
-    main_test.go:9: feature incorrect, got http://localhost, want: http://localhost
-FAIL
-Stage "Build" skipped due to earlier failure(s)
-Finished: FAILURE
-```
-
-The message says `want: http://localhost`, because the text of the message
-has the old value. Only the `if` line changed. A better test keeps the
-expected value in one variable and uses it in the `if` and in the
-message.
-
-### Step 9: Repair the test
-
-```sh
-cd ~/Projects/ai-assisted-devops-2026-work
-git revert --no-edit HEAD
-git push
-```
-
-Build again. The pipeline is green again.
-
-A pipeline with a test stage first is a quality gate:
-
-- Green: the code compiles, and its tests pass on a clean machine.
-- Red: stop and look. Do not ship.
-
-## Questions for your agent
-
-- Is this a good test? Name three inputs that it does not test, and why
-  each one is important.
-- Why does the `Test` stage come before the `Build` stage? When can
-  "Build before Test" be correct?
-- If the `Test` stage fails, what happens to the `Build` stage?
-- What do `go.mod` and `go.sum` do? Compare them with `package.json` and
-  `package-lock.json`, or `Gemfile` and `Gemfile.lock`.
-- Why must a failed test fail the whole pipeline, and not only give a
-  warning?
+Run the pipeline. Expect `SUCCESS`.
+Open the **App** tab and confirm the JSON response. If the restart fails,
+read `sudo journalctl -u main.service` on **target**.
