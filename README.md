@@ -1,6 +1,6 @@
 # Deploy with Ansible (tutorial)
 
-- Status. Live validation pending.
+- Status. Live validation passed on 2026-12-03.
 - [Lab page](https://labs.iximiuz.com/tutorials/deploy-with-ansible-cs406bkk26-8585fb30)
 - Checks. `lab_ssh_host` and `lab_ssh_jenkins` initialize SSH. `verify_run` checks the application.
 
@@ -25,7 +25,7 @@ On **jenkins**, clone the course branch and build the application.
 git clone --branch 02_deployment_fundamentals/03_deploy_with_ansible \
     https://github.com/esauflores/cs406bkk-ai-assisted-devops.git ansible-app
 cd ansible-app
-go build -o main .
+/usr/local/go/bin/go build -o main main.go
 ansible-playbook -i hosts.ini --private-key "$HOME/.ssh/jenkins" --user laborant playbook.yml
 ansible-playbook -i hosts.ini --private-key "$HOME/.ssh/jenkins" --user laborant playbook.yml
 ```
