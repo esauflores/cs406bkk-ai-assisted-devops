@@ -1,114 +1,83 @@
-# Deploy Artifact (tutorial)
+# SSH Public and Private Keys (tutorial)
 
-- Status: Live validation passed on 2026-12-03.
-- [Lab page](https://labs.iximiuz.com/tutorials/simple-artifact-deploy-cs406bkk26-7728eb05)
-- Checks: the lab lists no automated tasks. Verify the HTTP response and service restart.
+- Status. Live validation passed on 2026-12-03. The lab lists 0 automated checks.
+- [Lab page](https://labs.iximiuz.com/tutorials/ssh-public-private-keys-cs406bkk26-76406e15)
+- Checks. Verify the host fingerprint, explicit key login, and SSH agent login.
 
-### Step 1. Build the artifact
+### Step 1. Generate the client key
 
-Open the **Jenkins** tab. Sign in with the lab credentials `admin` / `admin`.
-Run **seedRemote** with **Build with Parameters**. Set `REPO` to the course
-repository URL and `BRANCH` to `01_build_systems/05_unit_testing`.
-Run the generated **myapp** job. Confirm that the Build stage produces
-`/var/lib/jenkins/jobs/myapp/workspace/main`.
-
-### Step 2. Copy and run the artifact
-
-Read the target's Ed25519 host public key from
-`/etc/ssh/ssh_host_ed25519_key.pub` on the **target** console. Add it to
-`~/.ssh/known_hosts` on **jenkins** as a line with the format
-`target ssh-ed25519 PUBLIC_KEY`. Use the lab's existing shell identity for
-the manual copy.
-
-Run on **jenkins**.
+On **source**, generate an Ed25519 key for this lab. The prompt on this
+machine shows `laborant@jenkins`.
 
 ```sh
-scp -o BatchMode=yes -o StrictHostKeyChecking=yes \
-    /var/lib/jenkins/jobs/myapp/workspace/main laborant@target:
+mkdir -p -m 700 ~/.ssh
+test -f ~/.ssh/mykey || ssh-keygen -t ed25519 -N '' -f ~/.ssh/mykey
+chmod 600 ~/.ssh/mykey
+cat ~/.ssh/mykey.pub
 ```
 
-Run `~/main` on **target**. Open the **App** tab to check the JSON response.
-Press Ctrl+C in the target terminal before you start the systemd service.
+Copy the complete public key line. Keep the private key on **source**.
 
-### Step 3. Configure Jenkins SSH access
+### Step 2. Authorize the public key on the target
 
-Check for `target-ssh` under **Manage Jenkins → Credentials → System →
-Global credentials**. If the credential exists, reuse it and go to Step 4.
-If it is absent, create a key at
-`~/.ssh/jenkins` on **jenkins** as shown in the SSH tutorial.
-[SSH Public and Private Keys](https://labs.iximiuz.com/tutorials/ssh-public-private-keys-cs406bkk26-76406e15)
-
-On **target**, set the mode of `~/.ssh/authorized_keys` to `600`. Append the
-deployment public key on a new line. Keep the existing tunnel key. Check
-that the deployment key works from **jenkins**.
+On **target**, replace `PASTE_PUBLIC_KEY_HERE` with the public key from
+Step 1. Append it on its own line to preserve the existing tunnel key.
 
 ```sh
-ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -i ~/.ssh/jenkins laborant@target whoami
+mkdir -p ~/.ssh
+chmod 700 ~/.ssh
+touch ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/authorized_keys
+key='PASTE_PUBLIC_KEY_HERE'
+grep -qxF "$key" ~/.ssh/authorized_keys || printf '\n%s\n' "$key" >> ~/.ssh/authorized_keys
 ```
 
-Expect `laborant`. In Jenkins, add an **SSH Username with private key**
-credential with ID `target-ssh` and username `laborant`. Enter the deployment
-private key in the credential form.
+### Step 3. Verify the target host key
 
-### Step 4. Install the service on target
+Read the host public key and fingerprint from the **target** console.
 
 ```sh
-sudo tee /etc/systemd/system/main.service >/dev/null <<'UNIT'
-[Unit]
-Description=My Application Service
-After=network.target
-
-[Service]
-User=laborant
-ExecStart=/home/laborant/main
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-UNIT
-sudo systemctl daemon-reload
-sudo systemctl enable --now main.service
-systemctl is-enabled main.service
-systemctl is-active main.service
-curl -fsS http://localhost:4444/
+cat /etc/ssh/ssh_host_ed25519_key.pub
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
-Expect `enabled`, `active`, and a JSON response. As `laborant`, run
-`sudo -n systemctl restart main.service` to check the permission used by
-Jenkins. Record `/proc/sys/kernel/random/boot_id` and reboot **target**.
-Confirm that the boot ID changes. Repeat the three service checks.
+On **source**, replace `PASTE_HOST_KEY_DATA_HERE` with the second field of
+the host public key. Add the host key to `known_hosts`.
 
-### Step 5. Run the deployment pipeline
-
-Run **seedRemote** again with the same `REPO`. Set `BRANCH` to
-`02_deployment_fundamentals/01_deploy_artifact`. This updates **myapp** to load
-the Deploy stage from the branch. The pipeline runs one build of this job
-at a time. [Jenkinsfile](https://github.com/esauflores/cs406bkk-ai-assisted-devops/blob/02_deployment_fundamentals/01_deploy_artifact/Jenkinsfile)
-
-The Deploy stage copies the artifact to a temporary file. It then replaces
-the installed binary and restarts the service. In this lab, Jenkins uses
-`StrictHostKeyChecking=no` to accept a new host key without a prompt.
-
-```groovy
-stage('Deploy') {
-    steps {
-        withCredentials([sshUserPrivateKey(
-            credentialsId: 'target-ssh',
-            keyFileVariable: 'SSH_KEY',
-            usernameVariable: 'SSH_USER'
-        )]) {
-            sh '''
-                set +x
-                scp -o StrictHostKeyChecking=no -i "$SSH_KEY" \
-                    main "$SSH_USER@target:main.new"
-                ssh -o StrictHostKeyChecking=no -i "$SSH_KEY" "$SSH_USER@target" \
-                    'mv -f ~/main.new ~/main && sudo -n systemctl restart main.service'
-            '''
-        }
-    }
-}
+```sh
+host_line='target ssh-ed25519 PASTE_HOST_KEY_DATA_HERE'
+touch ~/.ssh/known_hosts
+chmod 600 ~/.ssh/known_hosts
+grep -qxF "$host_line" ~/.ssh/known_hosts || printf '%s\n' "$host_line" >> ~/.ssh/known_hosts
+ssh-keygen -F target -f ~/.ssh/known_hosts | ssh-keygen -lf -
 ```
 
-Run the pipeline. Expect `SUCCESS`.
-Open the **App** tab and confirm the JSON response. If the restart fails,
-read `sudo journalctl -u main.service` on **target**.
+Confirm that the fingerprint matches the one from the **target** console.
+
+### Step 4. Test both login methods
+
+On **source**, connect with the private key. Expect `laborant` and `target`
+on separate lines.
+
+```sh
+ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes \
+    -o IdentitiesOnly=yes -i ~/.ssh/mykey laborant@target 'id -un; hostname'
+```
+
+Start an SSH agent in a subshell and add the same key. The agent supplies
+the key, and the subshell stops the agent when the check ends.
+
+```sh
+(
+    set -e
+    eval "$(ssh-agent -s)"
+    trap 'ssh-agent -k >/dev/null' EXIT
+    ssh-add ~/.ssh/mykey
+    ssh-add -l
+    ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes \
+        -o IdentityFile=none laborant@target 'id -un; hostname'
+)
+```
+
+Expect `laborant` and `target` again. Use this key setup as the basis for
+the deployment credential in [02 01](https://github.com/esauflores/cs406bkk-ai-assisted-devops/blob/02_deployment_fundamentals/01_deploy_artifact/README.md).
