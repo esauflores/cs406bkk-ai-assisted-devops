@@ -9,19 +9,31 @@ pipeline {
         disableConcurrentBuilds()
     }
 
-    tools {
-        go "1.27.3"
+    environment {
+        DOCKER_ID = 'esaufloressv'
+        IMAGE_TAG = "${DOCKER_ID}/cs406-app:${BUILD_NUMBER}"
     }
 
     stages {
-        stage('Test') {
+        stage('Build Image') {
             steps {
-                sh "go test ./..."
+                sh 'docker build -t "$IMAGE_TAG" .'
             }
         }
-        stage('Build') {
+
+        stage('Push Image') {
             steps {
-                sh "go build -o main main.go"
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub',
+                    usernameVariable: 'HUB_USER',
+                    passwordVariable: 'HUB_TOKEN'
+                )]) {
+                    sh '''set +x
+                    printf '%s' "$HUB_TOKEN" | docker login --username "$HUB_USER" --password-stdin
+                    docker push docker.io/"$IMAGE_TAG"
+                    docker logout
+                    '''
+                }
             }
         }
 
@@ -32,7 +44,9 @@ pipeline {
                     keyFileVariable: 'SSH_KEY',
                     usernameVariable: 'SSH_USER'
                 )]) {
-                    sh 'ansible-playbook -i hosts.ini --private-key "$SSH_KEY" --user "$SSH_USER" playbook.yml'
+                    sh '''set +x
+                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker rm -f cs406-app || true; docker pull docker.io/$IMAGE_TAG; docker run -d --name cs406-app -p 4444:4444 docker.io/$IMAGE_TAG"
+                    '''
                 }
             }
         }
