@@ -10,7 +10,8 @@ pipeline {
     }
 
     environment {
-        IMAGE = "cs406-app:${BUILD_NUMBER}"
+        DOCKER_ID = 'esaufloressv'
+        IMAGE = "docker.io/${DOCKER_ID}/ai-assisted-devops-2026:${BUILD_NUMBER}"
     }
 
     stages {
@@ -20,16 +21,17 @@ pipeline {
             }
         }
 
-        stage('Ship Image') {
+        stage('Push Image') {
             steps {
-                withCredentials([sshUserPrivateKey(
-                    credentialsId: 'target-ssh',
-                    keyFileVariable: 'SSH_KEY',
-                    usernameVariable: 'SSH_USER'
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub',
+                    usernameVariable: 'HUB_USER',
+                    passwordVariable: 'HUB_TOKEN'
                 )]) {
                     sh '''set +x
-                    docker save "$IMAGE" -o /tmp/cs406-app.tar
-                    scp -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes /tmp/cs406-app.tar "$SSH_USER@docker:/tmp/cs406-app.tar"
+                    printf '%s' "$HUB_TOKEN" | docker login --username "$HUB_USER" --password-stdin
+                    docker push "$IMAGE"
+                    docker logout
                     '''
                 }
             }
@@ -43,7 +45,7 @@ pipeline {
                     usernameVariable: 'SSH_USER'
                 )]) {
                     sh '''set +x
-                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker load -i /tmp/cs406-app.tar && docker rm -f cs406-app || true; docker run -d --name cs406-app -p 4444:4444 $IMAGE"
+                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker rm -f cs406-app || true; docker pull $IMAGE; docker run -d --name cs406-app -p 4444:4444 $IMAGE"
                     '''
                 }
             }

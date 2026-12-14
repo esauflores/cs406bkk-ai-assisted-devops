@@ -1,7 +1,6 @@
 # Build and Deploy your application as a Docker Image (challenge)
 
-- Status: live validation passed on 2026-12-14. Jenkins build #1
-  (`myapp`, commit `e8872bc`) passed all three checks.
+- Status: live validation passed on 2026-12-14 (registry run pending).
 - [Lab page](https://labs.iximiuz.com/challenges/docker-build-deploy-cs406bkk26-14ac053c)
 - Checks: `verify_run` (the application answers on `docker:4444`),
   `verify_stretch_size` (the image is smaller than 50 MB),
@@ -10,15 +9,17 @@
 The item text is in [description.md](description.md). The playground is
 `custom-jenkins-l-127630f8`. It has the machines `jenkins` and `docker`.
 
-The item sends the image through Docker Hub. This project does not use a
-registry: the image goes from **jenkins** to **docker** over SSH. The
-three checks read the running container, so they do not need a registry.
+All items use one public Docker Hub repository:
+`docker.io/esaufloressv/ai-assisted-devops-2026`. The tag is the Jenkins
+build number, so the tags of different items stay apart.
 
 The pipeline has three stages:
 
 1. **Build Image**: `docker build` on **jenkins**.
-2. **Ship Image**: `docker save` to a tar file, then `scp` to **docker**.
-3. **Deploy**: `docker load`, then `docker run -p 4444:4444`.
+2. **Push Image**: `docker login`, `docker push`, `docker logout`, with
+   the credential `dockerhub`.
+3. **Deploy**: `ssh laborant@docker`, `docker pull`, `docker run
+   -p 4444:4444`.
 
 ## Preparation on the workstation
 
@@ -69,7 +70,8 @@ pipeline {
     }
 
     environment {
-        IMAGE = "cs406-app:${BUILD_NUMBER}"
+        DOCKER_ID = 'esaufloressv'
+        IMAGE = "docker.io/${DOCKER_ID}/ai-assisted-devops-2026:${BUILD_NUMBER}"
     }
 
     stages {
@@ -79,16 +81,17 @@ pipeline {
             }
         }
 
-        stage('Ship Image') {
+        stage('Push Image') {
             steps {
-                withCredentials([sshUserPrivateKey(
-                    credentialsId: 'target-ssh',
-                    keyFileVariable: 'SSH_KEY',
-                    usernameVariable: 'SSH_USER'
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub',
+                    usernameVariable: 'HUB_USER',
+                    passwordVariable: 'HUB_TOKEN'
                 )]) {
                     sh '''set +x
-                    docker save "$IMAGE" -o /tmp/cs406-app.tar
-                    scp -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes /tmp/cs406-app.tar "$SSH_USER@docker:/tmp/cs406-app.tar"
+                    printf '%s' "$HUB_TOKEN" | docker login --username "$HUB_USER" --password-stdin
+                    docker push "$IMAGE"
+                    docker logout
                     '''
                 }
             }
@@ -102,7 +105,7 @@ pipeline {
                     usernameVariable: 'SSH_USER'
                 )]) {
                     sh '''set +x
-                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker load -i /tmp/cs406-app.tar && docker rm -f cs406-app || true; docker run -d --name cs406-app -p 4444:4444 $IMAGE"
+                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker rm -f cs406-app || true; docker pull $IMAGE; docker run -d --name cs406-app -p 4444:4444 $IMAGE"
                     '''
                 }
             }
@@ -112,17 +115,38 @@ pipeline {
 EOF
 ```
 
-Jenkins holds `target-ssh`. The item makes `target-ssh` in the
-playground startup. `docker rm -f` removes the old container, so a
-second build also works. The empty `docker build` cache keeps the image
-small.
+`set +x` hides the token from the console. The Push stage sends the tag
+that the Deploy stage pulls. Jenkins holds `target-ssh`; the item makes
+it in the playground startup. `docker rm -f` removes the old container,
+so a second build also works. The image is public, so the pull needs no
+credential.
 
-### Step 3. Commit and push the branch
+### Step 3. Create the Docker Hub repository and token (your step)
+
+Do these steps yourself. Keep the token out of Git, screenshots and logs.
+
+1. In Docker Hub, the public repository `ai-assisted-devops-2026`
+   exists. Create it again only if it is absent.
+2. Create a personal access token with Read & Write permission.
+3. Copy the token for Step 4.
+
+### Step 4. Add the Jenkins credential (your step)
+
+In the **Jenkins** tab, sign in as `admin` / `admin`. Go to
+**Manage Jenkins** → **Credentials** → **System** → **Global
+credentials** → **Add Credentials**:
+
+- Kind: **Username with password**
+- Username: `esaufloressv`
+- Password: the token from Step 3
+- ID: `dockerhub`
+
+### Step 5. Commit and push the branch
 
 ```sh
 cd ~/Projects/ai-assisted-devops-2026-work
 git add Dockerfile Jenkinsfile
-git commit -m "Add the Docker build and ship pipeline"
+git commit -m "Push the image to the course repository on Docker Hub"
 git push -u origin 03_docker_101/02_docker_build_deploy
 ```
 
@@ -130,12 +154,12 @@ Jenkins clones this branch, so push it before the first build.
 
 ## In the lab
 
-### Step 4. Start the challenge
+### Step 6. Start the challenge
 
 Click **START SOLVING** on the lab page. A playground runs for 2 hours.
 All units use the playground `custom-jenkins-l-127630f8`.
 
-### Step 5. Check the machines
+### Step 7. Check the machines
 
 Run on **jenkins**:
 
@@ -148,7 +172,7 @@ docker version
 Expect `laborant` and a Docker client and server version. A failed
 startup task is a report to the instructor.
 
-### Step 6. Seed the job and build
+### Step 8. Seed the job and build
 
 In the **Jenkins** tab, run **seedRemote** with **Build with
 Parameters**:
@@ -157,24 +181,24 @@ Parameters**:
 - `BRANCH`: `03_docker_101/02_docker_build_deploy`
 
 Open the new **myapp** job and click **Build Now**. Expect `SUCCESS` in
-the three stages. Read the console for `docker load` on **docker**.
+the three stages. Read the console for `docker push` and the tag.
 
-### Step 7. Verify the container
+### Step 9. Verify the container
 
 Run on **docker**:
 
 ```sh
 curl -fsS http://localhost:4444/
 docker inspect --format '{{.State.Health.Status}}' cs406-app
-docker images cs406-app --format '{{.Repository}}:{{.Tag}} {{.Size}}'
+docker images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | head
 ```
 
 Expect a response that contains `"Name":"Hello"`, the status
-`healthy`, and an image size below 50 MB. The three checks read the
-container, so the counter in the lab header gives `Tasks 3/3` and the
-challenge changes to `solved` by itself. It has no **COMPLETE** button.
+`healthy`, and an image size below 50 MB. The counter in the lab header
+gives `Tasks 3/3` and the challenge changes to `solved` by itself. It
+has no **COMPLETE** button.
 
-### Step 8. Answer the questions
+### Step 10. Answer the questions
 
 1. Pick one orchestrator (k8s, Compose, Swarm, ECS). What does it do
    with a HEALTHCHECK signal?
