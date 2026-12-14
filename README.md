@@ -1,7 +1,7 @@
 # Build and Deploy your application as a Docker Image (challenge)
 
-- Status: live validation passed on 2026-12-14. `myapp` build #6 (commit
-  `5a792ad`) pushed tag `6` to `esaufloressv/ai-assisted-devops-2026`
+- Status: live validation passed on 2026-12-14. `myapp` build #8 (commit
+  `de79f35`) pushed tag `8` to `esaufloressv/ai-assisted-devops-2026`
   and passed all three checks.
 - [Lab page](https://labs.iximiuz.com/challenges/docker-build-deploy-cs406bkk26-14ac053c)
 - Checks: `verify_run` (the application answers on `docker:4444`),
