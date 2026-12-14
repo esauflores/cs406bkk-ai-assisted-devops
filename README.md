@@ -1,8 +1,8 @@
 # Build and Deploy your application as a Docker Image (challenge)
 
-- Status: live validation passed on 2026-12-14. `myapp` build #4 (commit
-  `6a6f7a8`) pushed tag `4` to `esaufloressv/ai-assisted-devops-2026`
-  (8.73 MB) and passed all three checks.
+- Status: live validation passed on 2026-12-14. `myapp` build #6 (commit
+  `5a792ad`) pushed tag `6` to `esaufloressv/ai-assisted-devops-2026`
+  and passed all three checks.
 - [Lab page](https://labs.iximiuz.com/challenges/docker-build-deploy-cs406bkk26-14ac053c)
 - Checks: `verify_run` (the application answers on `docker:4444`),
   `verify_stretch_size` (the image is smaller than 50 MB),
@@ -92,7 +92,9 @@ pipeline {
                 )]) {
                     sh '''set +x
                     printf '%s' "$HUB_TOKEN" | docker login --username "$HUB_USER" --password-stdin
+
                     docker push "$IMAGE"
+
                     docker logout
                     '''
                 }
@@ -107,7 +109,11 @@ pipeline {
                     usernameVariable: 'SSH_USER'
                 )]) {
                     sh '''set +x
-                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker rm -f cs406-app || true; docker pull $IMAGE; docker run -d --name cs406-app -p 4444:4444 $IMAGE"
+                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker rm -f cs406-app || true"
+
+                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker pull $IMAGE"
+
+                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker run -d --name cs406-app -p 4444:4444 $IMAGE"
                     '''
                 }
             }
