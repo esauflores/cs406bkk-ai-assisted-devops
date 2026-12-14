@@ -30,7 +30,9 @@ pipeline {
                 )]) {
                     sh '''set +x
                     printf '%s' "$HUB_TOKEN" | docker login --username "$HUB_USER" --password-stdin
+
                     docker push "$IMAGE"
+
                     docker logout
                     '''
                 }
@@ -45,7 +47,11 @@ pipeline {
                     usernameVariable: 'SSH_USER'
                 )]) {
                     sh '''set +x
-                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker rm -f cs406-app || true; docker pull $IMAGE; docker run -d --name cs406-app -p 4444:4444 $IMAGE"
+                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker rm -f cs406-app || true"
+
+                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker pull $IMAGE"
+
+                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker run -d --name cs406-app -p 4444:4444 $IMAGE"
                     '''
                 }
             }
