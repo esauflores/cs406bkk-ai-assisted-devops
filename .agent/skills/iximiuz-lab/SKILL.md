@@ -69,6 +69,8 @@ in order. Each step ends at its **done** line.
    - the questions of the item, as a list.
 
    Write in ASD-STE100 Simplified Technical English, at about 80%.
+   Write the code blocks with one blank line between the steps, the same
+   as the `Dockerfile` and `Jenkinsfile` in the branch.
    Set the status to "not tested yet". Done: each check of step 4 has a
    step in the README.
 6. **Update the index.** Add the item to the table in the root `README.md`.
