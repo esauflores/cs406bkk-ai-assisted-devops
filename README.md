@@ -1,6 +1,8 @@
 # Build and Deploy your application as a Docker Image (challenge)
 
-- Status: live validation passed on 2026-12-14 (registry run pending).
+- Status: live validation passed on 2026-12-14. `myapp` build #4 (commit
+  `6a6f7a8`) pushed tag `4` to `esaufloressv/ai-assisted-devops-2026`
+  (8.73 MB) and passed all three checks.
 - [Lab page](https://labs.iximiuz.com/challenges/docker-build-deploy-cs406bkk26-14ac053c)
 - Checks: `verify_run` (the application answers on `docker:4444`),
   `verify_stretch_size` (the image is smaller than 50 MB),
