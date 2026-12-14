@@ -15,45 +15,67 @@ All items use one public Docker Hub repository:
 `docker.io/esaufloressv/ai-assisted-devops-2026`. The tag is the Jenkins
 build number, so the tags of different items stay apart.
 
-The pipeline has three stages:
+## The way to follow
 
-1. **Build Image**: `docker build` on **jenkins**.
-2. **Push Image**: `docker login`, `docker push`, `docker logout`, with
-   the credential `dockerhub`.
-3. **Deploy**: `ssh laborant@docker`, `docker pull`, `docker run
-   -p 4444:4444`.
+Do the steps in this order. Steps 3 and 4 are yours, because they use a
+secret.
+
+| Step | Where | What |
+|---|---|---|
+| 1 | workstation | Write `Dockerfile`. |
+| 2 | workstation | Write `Jenkinsfile`. |
+| 3 | Docker Hub (you) | Make the token. |
+| 4 | Jenkins (you) | Add the credential `dockerhub`. |
+| 5 | workstation | Commit and push the branch. |
+| 6 | lab page | Click **START SOLVING**. |
+| 7 | jenkins terminal | Check the SSH key and Docker. |
+| 8 | Jenkins | Run **seedRemote**, then **myapp**. |
+| 9 | docker terminal | Check the response, the health and the size. |
+
+The pipeline reads the branch, so push it at Step 5. Jenkins never uses
+files on your disk.
 
 ## Preparation on the workstation
 
 ### Step 1. Write the Dockerfile
 
-Work in the repository root of the item branch.
-
 ```sh
 cd ~/Projects/ai-assisted-devops-2026-work
 cat > Dockerfile <<'EOF'
 FROM golang:1.27.3 AS build
+
 WORKDIR /src
+
 COPY go.mod ./
 COPY main.go ./
+
 RUN CGO_ENABLED=0 GOOS=linux go build -o /out/main main.go
 
 FROM alpine:3.20
+
 RUN addgroup -S app && adduser -S -G app app
+
 COPY --from=build /out/main /usr/local/bin/main
+
 USER app
+
 EXPOSE 4444
+
 HEALTHCHECK --interval=10s --timeout=2s --start-period=5s \
   CMD wget -qO- http://localhost:4444/ || exit 1
+
 ENTRYPOINT ["/usr/local/bin/main"]
 EOF
 ```
 
-The first stage builds a static binary. `CGO_ENABLED=0` is necessary:
-without it, the binary is dynamically linked and does not start on a
-minimal base image. The second stage is `alpine:3.20`. Its busybox
-`wget` runs the health check. The final image is about 15 MB. This
-satisfies both stretch checks.
+One blank line separates each group of instructions.
+
+- Stage 1 makes a static binary. `CGO_ENABLED=0` is necessary: without
+  it, the binary needs libraries that a minimal base image does not have.
+- Stage 2 is `alpine:3.20`. Its busybox `wget` runs the health check.
+- The image is about 15 MB. This satisfies the two stretch checks.
+
+Done when: `Dockerfile` exists in the branch root.
 
 ### Step 2. Write the Jenkinsfile
 
@@ -123,31 +145,47 @@ pipeline {
 EOF
 ```
 
-`set +x` hides the token from the console. The Push stage sends the tag
-that the Deploy stage pulls. Jenkins holds `target-ssh`; the item makes
-it in the playground startup. `docker rm -f` removes the old container,
-so a second build also works. The image is public, so the pull needs no
-credential.
+The three stages:
 
-### Step 3. Create the Docker Hub repository and token (your step)
+1. **Build Image**: one tag, the full registry name.
+2. **Push Image**: `docker login`, `docker push`, `docker logout`.
+   `set +x` keeps the token out of the console.
+3. **Deploy**: three `ssh` calls, one for each action: remove, pull, run.
+   A failed pull stops the stage before the run.
 
-Do these steps yourself. Keep the token out of Git, screenshots and logs.
+The image is public, so the pull needs no credential. Jenkins holds
+`target-ssh`; the item makes it at startup.
 
-1. In Docker Hub, the public repository `ai-assisted-devops-2026`
-   exists. Create it again only if it is absent.
-2. Create a personal access token with Read & Write permission.
+Done when: `Jenkinsfile` exists in the branch root.
+
+### Step 3. Make the token (your step)
+
+Keep the token out of Git, screenshots and logs.
+
+1. In Docker Hub, open the public repository `ai-assisted-devops-2026`.
+   Create it again only if it is absent.
+2. Open **Account settings** → **Personal access tokens** →
+   **Generate new token**. Permission: **Read & Write**.
 3. Copy the token for Step 4.
 
-### Step 4. Add the Jenkins credential (your step)
+A push changes the repository, so the token needs write permission.
+A Read-only token fails with `denied: requested access to the resource
+is denied`.
 
-In the **Jenkins** tab, sign in as `admin` / `admin`. Go to
-**Manage Jenkins** → **Credentials** → **System** → **Global
-credentials** → **Add Credentials**:
+### Step 4. Add the credential `dockerhub` (your step)
 
-- Kind: **Username with password**
+In the **Jenkins** tab, sign in as `admin` / `admin`. Go to **Manage
+Jenkins** → **Credentials** → **Add Credentials** → **Username with
+password** → **Next**:
+
 - Username: `esaufloressv`
 - Password: the token from Step 3
 - ID: `dockerhub`
+
+Done when: the credential list shows `dockerhub`.
+
+Read the list before a run. Without the credential, the Push Image stage
+stops with `Could not find credentials entry with ID 'dockerhub'`.
 
 ### Step 5. Commit and push the branch
 
@@ -158,7 +196,7 @@ git commit -m "Push the image to the course repository on Docker Hub"
 git push -u origin 03_docker_101/02_docker_build_deploy
 ```
 
-Jenkins clones this branch, so push it before the first build.
+Done when: `git log --oneline -1` and the push show the new commit.
 
 ## In the lab
 
@@ -166,6 +204,9 @@ Jenkins clones this branch, so push it before the first build.
 
 Click **START SOLVING** on the lab page. A playground runs for 2 hours.
 All units use the playground `custom-jenkins-l-127630f8`.
+
+Done when: the page shows the tabs **Jenkins**, **jenkins** and
+**docker**.
 
 ### Step 7. Check the machines
 
@@ -177,8 +218,8 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
 docker version
 ```
 
-Expect `laborant` and a Docker client and server version. A failed
-startup task is a report to the instructor.
+Done when: the output shows `laborant` and a Docker client and server
+version. A failed startup task is a report to the instructor.
 
 ### Step 8. Seed the job and build
 
@@ -188,8 +229,10 @@ Parameters**:
 - `REPO`: `https://github.com/esauflores/cs406bkk-ai-assisted-devops.git`
 - `BRANCH`: `03_docker_101/02_docker_build_deploy`
 
-Open the new **myapp** job and click **Build Now**. Expect `SUCCESS` in
-the three stages. Read the console for `docker push` and the tag.
+Then open the new **myapp** job and click **Build Now**.
+
+Done when: the build is `SUCCESS`. The console shows `Login Succeeded`,
+the pushed layers, one digest, and that same digest on the pull.
 
 ### Step 9. Verify the container
 
@@ -201,10 +244,10 @@ docker inspect --format '{{.State.Health.Status}}' cs406-app
 docker images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | head
 ```
 
-Expect a response that contains `"Name":"Hello"`, the status
-`healthy`, and an image size below 50 MB. The counter in the lab header
-gives `Tasks 3/3` and the challenge changes to `solved` by itself. It
-has no **COMPLETE** button.
+Done when: the response contains `"Name":"Hello"`, the health status is
+`healthy`, the image is below 50 MB, and the lab header shows
+**Tasks 3/3**. The challenge changes to `solved` by itself. It has no
+**COMPLETE** button.
 
 ### Step 10. Answer the questions
 
@@ -217,5 +260,5 @@ has no **COMPLETE** button.
 
 The item gives the branch `challenge/docker-build-deploy` and a pull
 request into `main`. This project uses the item folder as the branch
-name. Use `03_docker_101/02_docker_build_deploy`. Send the pull request
-URL to Google Classroom.
+name: `03_docker_101/02_docker_build_deploy`. Send the pull request URL
+to Google Classroom.
