@@ -160,6 +160,18 @@ in order. Each step ends at its **done** line.
   for the user to click. It changes the user's record. A challenge has no
   such button: it becomes `solved` when its checks pass.
 
+## AWS items (unit 05)
+
+The machine `target` has the AWS CLI 2.44 and no Terraform and no `zip`.
+Install Terraform from `releases.hashicorp.com` and `zip` with apt.
+
+No AWS credentials exist on a new play, even when the item says they
+carry over from the previous session. `aws configure` in the terminal is
+the user's step; ask, then wait. `aws sts get-caller-identity` is the
+check that the keys are in.
+
+The `target` terminal tab is named `target`, not `developer`.
+
 ## Jenkins
 
 The course makes Jenkins jobs by hand in the web UI (Freestyle jobs, no
