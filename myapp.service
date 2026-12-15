@@ -1,0 +1,12 @@
+[Unit]
+Description=CS406BKK application
+After=network.target
+
+[Service]
+User=laborant
+WorkingDirectory=/home/laborant/myapp
+ExecStart=/home/laborant/myapp/main
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
