@@ -1,264 +1,290 @@
-# Build and Deploy your application as a Docker Image (challenge)
+# Create a deployment pipeline for Kubernetes (challenge)
 
-- Status: live validation passed on 2026-12-14. `myapp` build #8 (commit
-  `de79f35`) pushed tag `8` to `esaufloressv/ai-assisted-devops-2026`
-  and passed all three checks.
-- [Lab page](https://labs.iximiuz.com/challenges/docker-build-deploy-cs406bkk26-14ac053c)
-- Checks: `verify_run` (the application answers on `docker:4444`),
-  `verify_stretch_size` (the image is smaller than 50 MB),
-  `verify_stretch_healthcheck` (the container reports `healthy`).
+- Status: live validation passed on 2026-12-15. `myapp` build #1 deployed
+  Pod `myapp` (image tag `8`, IP `10.42.0.5`); the checks `verify_k8s`,
+  `verify_stretch_probes` and `verify_stretch_resources` passed (3/3).
+- [Lab page](https://labs.iximiuz.com/challenges/deploy-to-kubernetes-cs406bkk26-8c97102c)
+- Core check: `verify_k8s` — Pod `myapp` runs and serves
+  `"Name":"Hello"` on `:4444`.
+- Stretch checks: `verify_stretch_probes` (liveness and readiness probe on
+  port 4444), `verify_stretch_resources` (`requests.memory` and
+  `limits.memory`).
+- Setup checks: `setup_jenkins_docker`, `setup_jenkins_kubectl`,
+  `setup_jenkins_kubernetes_cli`.
 
 The item text is in [description.md](description.md). The playground is
-`custom-jenkins-l-127630f8`. It has the machines `jenkins` and `docker`.
+`custom-jenkins-l-127630f8`. It has the machines `jenkins`, `target`,
+`docker` and `kubernetes`.
 
-All items use one public Docker Hub repository:
-`docker.io/esaufloressv/ai-assisted-devops-2026`. The tag is the Jenkins
-build number, so the tags of different items stay apart.
+The cluster is k3s on the machine `kubernetes`, version 1.37.3. The
+pipeline runs on `jenkins`. It talks to the API at
+`https://kubernetes:6443`.
+
+The image is the tag `8` of `esaufloressv/ai-assisted-devops-2026`. The
+Docker challenge pushed it, so this pipeline builds no image.
 
 ## The way to follow
 
-Do the steps in this order. Steps 3 and 4 are yours, because they use a
-secret.
-
 | Step | Where | What |
 |---|---|---|
-| 1 | workstation | Write `Dockerfile`. |
-| 2 | workstation | Write `Jenkinsfile`. |
-| 3 | Docker Hub (you) | Make the token. |
-| 4 | Jenkins (you) | Add the credential `dockerhub`. |
-| 5 | workstation | Commit and push the branch. |
-| 6 | lab page | Click **START SOLVING**. |
-| 7 | jenkins terminal | Check the SSH key and Docker. |
-| 8 | Jenkins | Run **seedRemote**, then **myapp**. |
-| 9 | docker terminal | Check the response, the health and the size. |
-
-The pipeline reads the branch, so push it at Step 5. Jenkins never uses
-files on your disk.
+| 1 | workstation | Write `pod.yaml` and `Jenkinsfile`. |
+| 2 | workstation | Commit and push the branch. |
+| 3 | lab page | Click **START SOLVING**. |
+| 4 | kubernetes | Make the ServiceAccount and the token. |
+| 5 | Jenkins (you) | Save the token as the credential `kube-token`. |
+| 6 | Jenkins | Seed the job from the branch. |
+| 7 | Jenkins | Run the job. |
+| 8 | kubernetes | Check the Pod, the probes and the limits. |
+| 9 | lab page | Read the check counter. |
 
 ## Preparation on the workstation
 
-### Step 1. Write the Dockerfile
+### Step 1. Write the Pod and the pipeline
 
 ```sh
 cd ~/Projects/ai-assisted-devops-2026-work
-cat > Dockerfile <<'EOF'
-FROM golang:1.27.3 AS build
-
-WORKDIR /src
-
-COPY go.mod ./
-COPY main.go ./
-
-RUN CGO_ENABLED=0 GOOS=linux go build -o /out/main main.go
-
-FROM alpine:3.20
-
-RUN addgroup -S app && adduser -S -G app app
-
-COPY --from=build /out/main /usr/local/bin/main
-
-USER app
-
-EXPOSE 4444
-
-HEALTHCHECK --interval=10s --timeout=2s --start-period=5s \
-  CMD wget -qO- http://localhost:4444/ || exit 1
-
-ENTRYPOINT ["/usr/local/bin/main"]
+cat > pod.yaml <<'EOF'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: myapp
+  labels:
+    app: myapp
+spec:
+  containers:
+    - name: myapp
+      image: docker.io/esaufloressv/ai-assisted-devops-2026:8
+      ports:
+        - containerPort: 4444
+      resources:
+        requests:
+          memory: "32Mi"
+          cpu: "50m"
+        limits:
+          memory: "128Mi"
+          cpu: "200m"
+      livenessProbe:
+        httpGet:
+          path: /
+          port: 4444
+        initialDelaySeconds: 3
+        periodSeconds: 10
+      readinessProbe:
+        httpGet:
+          path: /
+          port: 4444
+        initialDelaySeconds: 2
+        periodSeconds: 5
 EOF
-```
-
-One blank line separates each group of instructions.
-
-- Stage 1 makes a static binary. `CGO_ENABLED=0` is necessary: without
-  it, the binary needs libraries that a minimal base image does not have.
-- Stage 2 is `alpine:3.20`. Its busybox `wget` runs the health check.
-- The image is about 15 MB. This satisfies the two stretch checks.
-
-Done when: `Dockerfile` exists in the branch root.
-
-### Step 2. Write the Jenkinsfile
-
-```sh
-cd ~/Projects/ai-assisted-devops-2026-work
-cat > Jenkinsfile <<'EOF'
+cat > Jenkinsfile <<'GROOVY'
 pipeline {
     agent any
 
-    triggers {
-        pollSCM('H/5 * * * *')
-    }
-
-    options {
-        disableConcurrentBuilds()
-    }
-
-    environment {
-        DOCKER_ID = 'esaufloressv'
-        IMAGE = "docker.io/${DOCKER_ID}/ai-assisted-devops-2026:${BUILD_NUMBER}"
-    }
-
     stages {
-        stage('Build Image') {
+        stage('Deploy') {
             steps {
-                sh 'docker build -t "$IMAGE" .'
-            }
-        }
-
-        stage('Push Image') {
-            steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'dockerhub',
-                    usernameVariable: 'HUB_USER',
-                    passwordVariable: 'HUB_TOKEN'
-                )]) {
+                withCredentials([string(credentialsId: 'kube-token', variable: 'KUBE_TOKEN')]) {
                     sh '''set +x
-                    printf '%s' "$HUB_TOKEN" | docker login --username "$HUB_USER" --password-stdin
+                    cat > kubeconfig <<EOF
+apiVersion: v1
+kind: Config
+clusters:
+- name: k3s
+  cluster:
+    server: https://kubernetes:6443
+    insecure-skip-tls-verify: true
+users:
+- name: jenkins-robot
+  user:
+    token: $KUBE_TOKEN
+contexts:
+- name: k3s
+  context:
+    cluster: k3s
+    user: jenkins-robot
+current-context: k3s
+EOF
+                    export KUBECONFIG="$PWD/kubeconfig"
 
-                    docker push "$IMAGE"
+                    kubectl delete pod myapp --ignore-not-found --wait=true
 
-                    docker logout
+                    kubectl apply -f pod.yaml
+
+                    kubectl wait --for=condition=Ready pod/myapp --timeout=180s
                     '''
                 }
             }
         }
 
-        stage('Deploy') {
+        stage('Verify') {
             steps {
-                withCredentials([sshUserPrivateKey(
-                    credentialsId: 'target-ssh',
-                    keyFileVariable: 'SSH_KEY',
-                    usernameVariable: 'SSH_USER'
-                )]) {
+                withCredentials([string(credentialsId: 'kube-token', variable: 'KUBE_TOKEN')]) {
                     sh '''set +x
-                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker rm -f cs406-app || true"
+                    cat > kubeconfig <<EOF
+apiVersion: v1
+kind: Config
+clusters:
+- name: k3s
+  cluster:
+    server: https://kubernetes:6443
+    insecure-skip-tls-verify: true
+users:
+- name: jenkins-robot
+  user:
+    token: $KUBE_TOKEN
+contexts:
+- name: k3s
+  context:
+    cluster: k3s
+    user: jenkins-robot
+current-context: k3s
+EOF
+                    export KUBECONFIG="$PWD/kubeconfig"
 
-                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker pull $IMAGE"
+                    kubectl get pod myapp -o wide
 
-                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker run -d --name cs406-app -p 4444:4444 $IMAGE"
+                    IP=$(kubectl get pod myapp -o jsonpath='{.status.podIP}')
+                    echo "pod ip: $IP"
+
+                    kubectl exec myapp -- wget -qO- http://127.0.0.1:4444/
+
+                    rm -f kubeconfig
                     '''
                 }
             }
         }
     }
 }
-EOF
+GROOVY
 ```
 
-The three stages:
+`withCredentials` puts the token in `KUBE_TOKEN`. The pipeline writes it in
+a kubeconfig file in its own workspace and removes the file at the end of
+the `Verify` stage.
 
-1. **Build Image**: one tag, the full registry name.
-2. **Push Image**: `docker login`, `docker push`, `docker logout`.
-   `set +x` keeps the token out of the console.
-3. **Deploy**: three `ssh` calls, one for each action: remove, pull, run.
-   A failed pull stops the stage before the run.
+`set +x` keeps the value out of the console; Jenkins also masks it.
 
-The image is public, so the pull needs no credential. Jenkins holds
-`target-ssh`; the item makes it at startup.
+`kubectl delete pod` comes before `kubectl apply`, because most fields of
+a running Pod cannot change. This makes a second run safe.
 
-Done when: `Jenkinsfile` exists in the branch root.
+`Verify` enters the Pod and calls the application on the loopback address.
+The image is alpine-based, so it has no `curl`; busybox has `wget`.
 
-### Step 3. Make the token (your step)
+Done when: `pod.yaml` and `Jenkinsfile` exist in the branch root.
 
-Keep the token out of Git, screenshots and logs.
-
-1. In Docker Hub, open the public repository `ai-assisted-devops-2026`.
-   Create it again only if it is absent.
-2. Open **Account settings** → **Personal access tokens** →
-   **Generate new token**. Permission: **Read & Write**.
-3. Copy the token for Step 4.
-
-A push changes the repository, so the token needs write permission.
-A Read-only token fails with `denied: requested access to the resource
-is denied`.
-
-### Step 4. Add the credential `dockerhub` (your step)
-
-In the **Jenkins** tab, sign in as `admin` / `admin`. Go to **Manage
-Jenkins** → **Credentials** → **Add Credentials** → **Username with
-password** → **Next**:
-
-- Username: `esaufloressv`
-- Password: the token from Step 3
-- ID: `dockerhub`
-
-Done when: the credential list shows `dockerhub`.
-
-Read the list before a run. Without the credential, the Push Image stage
-stops with `Could not find credentials entry with ID 'dockerhub'`.
-
-### Step 5. Commit and push the branch
+### Step 2. Commit and push the branch
 
 ```sh
 cd ~/Projects/ai-assisted-devops-2026-work
-git add Dockerfile Jenkinsfile
-git commit -m "Push the image to the course repository on Docker Hub"
-git push -u origin 03_docker_101/02_docker_build_deploy
+git add Jenkinsfile pod.yaml PROMPTS.md
+git commit -m "Deploy the Pod to the cluster from the Jenkins pipeline"
+git push -u origin 04_kubernetes_101/02_deploy_to_kubernetes
 ```
-
-Done when: `git log --oneline -1` and the push show the new commit.
 
 ## In the lab
 
-### Step 6. Start the challenge
+### Step 3. Start the challenge
 
-Click **START SOLVING** on the lab page. A playground runs for 2 hours.
-All units use the playground `custom-jenkins-l-127630f8`.
+Click **START SOLVING** on the lab page. The playground runs for two
+hours.
 
-Done when: the page shows the tabs **Jenkins**, **jenkins** and
-**docker**.
+Done when: the page shows the tabs **Jenkins**, `target`, `docker` and
+`kubernetes`, and the setup checks pass.
 
-### Step 7. Check the machines
+### Step 4. Make the ServiceAccount and the token
 
-Run on **jenkins**:
+Run on **kubernetes**:
 
 ```sh
-ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
-    -i ~/.ssh/jenkins laborant@docker whoami
-docker version
+kubectl create serviceaccount jenkins-robot
+kubectl create rolebinding jenkins-robot-binding \
+    --clusterrole=cluster-admin --serviceaccount=default:jenkins-robot
+kubectl create token jenkins-robot --duration=24h | tee ~/token.txt
 ```
 
-Done when: the output shows `laborant` and a Docker client and server
-version. A failed startup task is a report to the instructor.
+The token is one line of about 950 characters. A new token replaces the
+old one; both stay valid until they expire.
 
-### Step 8. Seed the job and build
+Done when: the last command prints a token that starts with `eyJ`.
 
-In the **Jenkins** tab, run **seedRemote** with **Build with
-Parameters**:
+### Step 5. Save the token in Jenkins (your step)
+
+In the **Jenkins** tab, sign in as `admin` / `admin`. Go to **Manage
+Jenkins** → **Credentials** → **System** → **Global** → **Add
+Credentials** → **Secret text** → **Next**:
+
+- Secret: the token from Step 4
+- ID: `kube-token`
+- Description: `k3s serviceaccount token of jenkins-robot`
+
+Done when: the credential list shows `kube-token` of the type
+`Secret text`.
+
+Without this credential, the build stops with
+`Could not find credentials entry with ID 'kube-token'`.
+
+### Step 6. Seed the job from the branch
+
+Open **seedRemote** → **Build with Parameters**:
 
 - `REPO`: `https://github.com/esauflores/cs406bkk-ai-assisted-devops.git`
-- `BRANCH`: `03_docker_101/02_docker_build_deploy`
+- `BRANCH`: `04_kubernetes_101/02_deploy_to_kubernetes`
 
-Then open the new **myapp** job and click **Build Now**.
+Done when: the seed build is `SUCCESS`, and the dashboard shows the job
+`myapp`.
 
-Done when: the build is `SUCCESS`. The console shows `Login Succeeded`,
-the pushed layers, one digest, and that same digest on the pull.
+### Step 7. Run the job
 
-### Step 9. Verify the container
+Open `myapp` and click **Build Now**.
 
-Run on **docker**:
+Done when: the build is `SUCCESS`, and the console shows:
 
-```sh
-curl -fsS http://localhost:4444/
-docker inspect --format '{{.State.Health.Status}}' cs406-app
-docker images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | head
+```text
+Masking supported pattern matches of $KUBE_TOKEN
+myapp   1/1     Running   0          12s   10.42.0.5   kubernetes
+pod ip: 10.42.0.5
+{"Name":"Hello","Description":"esauflores","Url":"127.0.0.1:4444"}
+Finished: SUCCESS
 ```
 
-Done when: the response contains `"Name":"Hello"`, the health status is
-`healthy`, the image is below 50 MB, and the lab header shows
-**Tasks 3/3**. The challenge changes to `solved` by itself. It has no
-**COMPLETE** button.
+The token shows as a masked value, and the pipeline removes the kubeconfig
+file before it ends.
 
-### Step 10. Answer the questions
+### Step 8. Check the Pod, the probes and the limits
 
-1. Pick one orchestrator (k8s, Compose, Swarm, ECS). What does it do
-   with a HEALTHCHECK signal?
-2. Optional third stretch, a digest pin: which failure does it prevent,
-   and which inconvenience does it add?
+Run on **kubernetes**:
 
-## Submission
+```sh
+kubectl get pod myapp -o wide
+kubectl get pod myapp -o jsonpath='{.spec.containers[0].livenessProbe.httpGet.port}{"\n"}'
+kubectl get pod myapp -o jsonpath='{.spec.containers[0].resources}{"\n"}'
+kubectl describe pod myapp | grep -A2 -E "Liveness|Readiness"
+```
 
-The item gives the branch `challenge/docker-build-deploy` and a pull
-request into `main`. This project uses the item folder as the branch
-name: `03_docker_101/02_docker_build_deploy`. Send the pull request URL
-to Google Classroom.
+Done when: the Pod is `Running`, both probes show port `4444`, and the
+resources show `32Mi` as a request and `128Mi` as a limit.
+
+### Step 9. Read the check counter
+
+Done when: the header shows **Tasks 3/3**. The challenge changes to
+`solved` by itself. It has no **COMPLETE** button.
+
+### Step 10. Clean up the token
+
+```sh
+kubectl delete serviceaccount jenkins-robot
+kubectl delete rolebinding jenkins-robot-binding
+```
+
+The credential in Jenkins stays, but its token stops to work. The
+playground destroys the cluster after two hours.
+
+### Step 11. Answer the questions
+
+1. The kubelet pulls the image, not your shell. Which two things must be
+   true before the Pod starts?
+2. Why does a bare Pod need `delete` and `apply`, but a Deployment does
+   not?
+3. What does the liveness probe restart, and what does the readiness probe
+   remove?
+4. What happens on a node that has limits without requests?
