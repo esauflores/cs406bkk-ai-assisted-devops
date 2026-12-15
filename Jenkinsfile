@@ -1,57 +1,75 @@
 pipeline {
     agent any
 
-    triggers {
-        pollSCM('H/5 * * * *')   // look at the repository about every 5 minutes
-    }
-
-    options {
-        disableConcurrentBuilds()
-    }
-
-    environment {
-        DOCKER_ID = 'esaufloressv'
-        IMAGE = "docker.io/${DOCKER_ID}/ai-assisted-devops-2026:${BUILD_NUMBER}"
-    }
-
     stages {
-        stage('Build Image') {
+        stage('Deploy') {
             steps {
-                sh 'docker build -t "$IMAGE" .'
-            }
-        }
-
-        stage('Push Image') {
-            steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'dockerhub',
-                    usernameVariable: 'HUB_USER',
-                    passwordVariable: 'HUB_TOKEN'
-                )]) {
+                withCredentials([string(credentialsId: 'kube-token', variable: 'KUBE_TOKEN')]) {
                     sh '''set +x
-                    printf '%s' "$HUB_TOKEN" | docker login --username "$HUB_USER" --password-stdin
+                    cat > kubeconfig <<EOF
+apiVersion: v1
+kind: Config
+clusters:
+- name: k3s
+  cluster:
+    server: https://kubernetes:6443
+    insecure-skip-tls-verify: true
+users:
+- name: jenkins-robot
+  user:
+    token: $KUBE_TOKEN
+contexts:
+- name: k3s
+  context:
+    cluster: k3s
+    user: jenkins-robot
+current-context: k3s
+EOF
+                    export KUBECONFIG="$PWD/kubeconfig"
 
-                    docker push "$IMAGE"
+                    kubectl delete pod myapp --ignore-not-found --wait=true
 
-                    docker logout
+                    kubectl apply -f pod.yaml
+
+                    kubectl wait --for=condition=Ready pod/myapp --timeout=180s
                     '''
                 }
             }
         }
 
-        stage('Deploy') {
+        stage('Verify') {
             steps {
-                withCredentials([sshUserPrivateKey(
-                    credentialsId: 'target-ssh',
-                    keyFileVariable: 'SSH_KEY',
-                    usernameVariable: 'SSH_USER'
-                )]) {
+                withCredentials([string(credentialsId: 'kube-token', variable: 'KUBE_TOKEN')]) {
                     sh '''set +x
-                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker rm -f cs406-app || true"
+                    cat > kubeconfig <<EOF
+apiVersion: v1
+kind: Config
+clusters:
+- name: k3s
+  cluster:
+    server: https://kubernetes:6443
+    insecure-skip-tls-verify: true
+users:
+- name: jenkins-robot
+  user:
+    token: $KUBE_TOKEN
+contexts:
+- name: k3s
+  context:
+    cluster: k3s
+    user: jenkins-robot
+current-context: k3s
+EOF
+                    export KUBECONFIG="$PWD/kubeconfig"
 
-                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker pull $IMAGE"
+                    kubectl get pod myapp -o wide
 
-                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker run -d --name cs406-app -p 4444:4444 $IMAGE"
+                    IP=$(kubectl get pod myapp -o jsonpath='{.status.podIP}')
+                    echo "pod ip: $IP"
+
+                    kubectl exec myapp -- wget -qO- http://127.0.0.1:4444/
+
+                    rm -f kubeconfig
                     '''
                 }
             }
