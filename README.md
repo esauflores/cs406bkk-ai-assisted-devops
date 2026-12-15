@@ -1,264 +1,293 @@
-# Build and Deploy your application as a Docker Image (challenge)
+# Introduction to Observability (tutorial)
 
-- Status: live validation passed on 2026-12-14. `myapp` build #8 (commit
-  `de79f35`) pushed tag `8` to `esaufloressv/ai-assisted-devops-2026`
-  and passed all three checks.
-- [Lab page](https://labs.iximiuz.com/challenges/docker-build-deploy-cs406bkk26-14ac053c)
-- Checks: `verify_run` (the application answers on `docker:4444`),
-  `verify_stretch_size` (the image is smaller than 50 MB),
-  `verify_stretch_healthcheck` (the container reports `healthy`).
+- Status: live validation passed on 2026-12-15. The counter app answered on
+  `target:4444`, Prometheus read it as `UP`, and the Grafana panel showed
+  the counter at 11 after 10 calls. Check `setup_target_go` is green.
+- [Lab page](https://labs.iximiuz.com/tutorials/monitoring-with-grafana-prometheus-cs406bkk26-f1863adb)
+- Check: `setup_target_go`. The playground runs it at start, on the machine
+  `target`. It verifies Go 1.27.3.
 
 The item text is in [description.md](description.md). The playground is
-`custom-jenkins-l-127630f8`. It has the machines `jenkins` and `docker`.
+`custom-jenkins-l-127630f8`. It has the machines `jenkins`, `target`,
+`docker` and `kubernetes`.
 
-All items use one public Docker Hub repository:
-`docker.io/esaufloressv/ai-assisted-devops-2026`. The tag is the Jenkins
-build number, so the tags of different items stay apart.
+The tutorial puts the application on `target` and the stack (Grafana and
+Prometheus) in containers on `docker`. Prometheus reads the metrics of the
+application across the playground network.
+
+This branch holds a new application: the counter app of this tutorial. It
+replaces the Go application of the earlier items at the branch root.
 
 ## The way to follow
 
-Do the steps in this order. Steps 3 and 4 are yours, because they use a
-secret.
-
 | Step | Where | What |
 |---|---|---|
-| 1 | workstation | Write `Dockerfile`. |
-| 2 | workstation | Write `Jenkinsfile`. |
-| 3 | Docker Hub (you) | Make the token. |
-| 4 | Jenkins (you) | Add the credential `dockerhub`. |
-| 5 | workstation | Commit and push the branch. |
-| 6 | lab page | Click **START SOLVING**. |
-| 7 | jenkins terminal | Check the SSH key and Docker. |
-| 8 | Jenkins | Run **seedRemote**, then **myapp**. |
-| 9 | docker terminal | Check the response, the health and the size. |
-
-The pipeline reads the branch, so push it at Step 5. Jenkins never uses
-files on your disk.
+| 1 | workstation | Write `main.go`, `compose.yaml` and `config/prometheus.yaml`. |
+| 2 | workstation | Commit and push the branch. |
+| 3 | lab page | Click **START TUTORIAL**. |
+| 4 | target | Build the application. |
+| 5 | target | Start the application and call it. |
+| 6 | docker | Start Grafana and Prometheus. |
+| 7 | lab page | Open the tabs **Grafana** and **Prometheus**. |
+| 8 | Grafana | Add Prometheus as a data source. |
+| 9 | Prometheus | See the target `myapp` as `UP`. |
+| 10 | Grafana | Make a dashboard panel and call the application. |
 
 ## Preparation on the workstation
 
-### Step 1. Write the Dockerfile
+### Step 1. Write the application and the stack
 
 ```sh
 cd ~/Projects/ai-assisted-devops-2026-work
-cat > Dockerfile <<'EOF'
-FROM golang:1.27.3 AS build
+cat > main.go <<'EOF'
+package main
 
-WORKDIR /src
+import (
+    "encoding/json"
+    "fmt"
+    "net/http"
 
-COPY go.mod ./
-COPY main.go ./
+    "github.com/prometheus/client_golang/prometheus"
+    "github.com/prometheus/client_golang/prometheus/promauto"
+    "github.com/prometheus/client_golang/prometheus/promhttp"
+)
 
-RUN CGO_ENABLED=0 GOOS=linux go build -o /out/main main.go
+var counter = promauto.NewCounter(prometheus.CounterOpts{
+    Name: "api_calls_total",
+    Help: "The total number of processed API calls",
+})
 
-FROM alpine:3.20
-
-RUN addgroup -S app && adduser -S -G app app
-
-COPY --from=build /out/main /usr/local/bin/main
-
-USER app
-
-EXPOSE 4444
-
-HEALTHCHECK --interval=10s --timeout=2s --start-period=5s \
-  CMD wget -qO- http://localhost:4444/ || exit 1
-
-ENTRYPOINT ["/usr/local/bin/main"]
-EOF
-```
-
-One blank line separates each group of instructions.
-
-- Stage 1 makes a static binary. `CGO_ENABLED=0` is necessary: without
-  it, the binary needs libraries that a minimal base image does not have.
-- Stage 2 is `alpine:3.20`. Its busybox `wget` runs the health check.
-- The image is about 15 MB. This satisfies the two stretch checks.
-
-Done when: `Dockerfile` exists in the branch root.
-
-### Step 2. Write the Jenkinsfile
-
-```sh
-cd ~/Projects/ai-assisted-devops-2026-work
-cat > Jenkinsfile <<'EOF'
-pipeline {
-    agent any
-
-    triggers {
-        pollSCM('H/5 * * * *')
+func handler(w http.ResponseWriter, r *http.Request) {
+    if r.URL.Path == "/" {
+        counter.Inc()
     }
 
-    options {
-        disableConcurrentBuilds()
-    }
+    jsonOutput, _ := json.Marshal(map[string]string{"hello": "world"})
+    fmt.Fprintln(w, string(jsonOutput))
+}
 
-    environment {
-        DOCKER_ID = 'esaufloressv'
-        IMAGE = "docker.io/${DOCKER_ID}/ai-assisted-devops-2026:${BUILD_NUMBER}"
-    }
+func main() {
+    http.HandleFunc("/", handler)
+    http.Handle("/metrics", promhttp.Handler())
 
-    stages {
-        stage('Build Image') {
-            steps {
-                sh 'docker build -t "$IMAGE" .'
-            }
-        }
-
-        stage('Push Image') {
-            steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'dockerhub',
-                    usernameVariable: 'HUB_USER',
-                    passwordVariable: 'HUB_TOKEN'
-                )]) {
-                    sh '''set +x
-                    printf '%s' "$HUB_TOKEN" | docker login --username "$HUB_USER" --password-stdin
-
-                    docker push "$IMAGE"
-
-                    docker logout
-                    '''
-                }
-            }
-        }
-
-        stage('Deploy') {
-            steps {
-                withCredentials([sshUserPrivateKey(
-                    credentialsId: 'target-ssh',
-                    keyFileVariable: 'SSH_KEY',
-                    usernameVariable: 'SSH_USER'
-                )]) {
-                    sh '''set +x
-                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker rm -f cs406-app || true"
-
-                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker pull $IMAGE"
-
-                    ssh -i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes "$SSH_USER@docker" "docker run -d --name cs406-app -p 4444:4444 $IMAGE"
-                    '''
-                }
-            }
-        }
-    }
+    fmt.Println("Server :4444")
+    http.ListenAndServe(":4444", nil)
 }
 EOF
+cat > compose.yaml <<'EOF'
+services:
+  grafana:
+    image: grafana/grafana-oss:latest
+    ports:
+      - '3000:3000'
+    volumes:
+      - grafana-data:/var/lib/grafana
+
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - 9090:9090
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yaml'
+    volumes:
+      - ./config/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
+      - prometheus-data:/prometheus
+
+volumes:
+  grafana-data:
+    driver: local
+  prometheus-data:
+    driver: local
+EOF
+mkdir -p config
+cat > config/prometheus.yaml <<'EOF'
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: 'myapp'
+    scrape_interval: 5s
+    static_configs:
+      - targets: ['172.16.0.3:4444']
+    metrics_path: '/metrics'
+EOF
+cat > go.mod <<'EOF'
+module myapp
+
+go 1.27.3
+EOF
+printf 'myapp\n' > .gitignore
 ```
 
-The three stages:
+The handler counts a call on `/` only. The `/metrics` path must not count
+itself, or the counter moves at every scrape.
 
-1. **Build Image**: one tag, the full registry name.
-2. **Push Image**: `docker login`, `docker push`, `docker logout`.
-   `set +x` keeps the token out of the console.
-3. **Deploy**: three `ssh` calls, one for each action: remove, pull, run.
-   A failed pull stops the stage before the run.
+The application and the stack have separate files: the application goes to
+`target`, the Compose stack goes to `docker`.
 
-The image is public, so the pull needs no credential. Jenkins holds
-`target-ssh`; the item makes it at startup.
+The address `172.16.0.3` is the `target` machine in the playground
+network. Check it at Step 4. If it is different, change the address in
+`config/prometheus.yaml` before Step 6.
 
-Done when: `Jenkinsfile` exists in the branch root.
+Done when: `main.go`, `compose.yaml`, `config/prometheus.yaml`, `go.mod`
+and `.gitignore` exist in the branch root.
 
-### Step 3. Make the token (your step)
-
-Keep the token out of Git, screenshots and logs.
-
-1. In Docker Hub, open the public repository `ai-assisted-devops-2026`.
-   Create it again only if it is absent.
-2. Open **Account settings** → **Personal access tokens** →
-   **Generate new token**. Permission: **Read & Write**.
-3. Copy the token for Step 4.
-
-A push changes the repository, so the token needs write permission.
-A Read-only token fails with `denied: requested access to the resource
-is denied`.
-
-### Step 4. Add the credential `dockerhub` (your step)
-
-In the **Jenkins** tab, sign in as `admin` / `admin`. Go to **Manage
-Jenkins** → **Credentials** → **Add Credentials** → **Username with
-password** → **Next**:
-
-- Username: `esaufloressv`
-- Password: the token from Step 3
-- ID: `dockerhub`
-
-Done when: the credential list shows `dockerhub`.
-
-Read the list before a run. Without the credential, the Push Image stage
-stops with `Could not find credentials entry with ID 'dockerhub'`.
-
-### Step 5. Commit and push the branch
+### Step 2. Commit and push the branch
 
 ```sh
 cd ~/Projects/ai-assisted-devops-2026-work
-git add Dockerfile Jenkinsfile
-git commit -m "Push the image to the course repository on Docker Hub"
-git push -u origin 03_docker_101/02_docker_build_deploy
+git add main.go go.mod compose.yaml config/prometheus.yaml
+git commit -m "Add the counter app and the Grafana and Prometheus stack"
+git push -u origin 06_observability/01_monitoring_with_grafana_prometheus
 ```
 
-Done when: `git log --oneline -1` and the push show the new commit.
+Done when: `git log --oneline -1` shows the new commit and the push
+succeeds.
 
 ## In the lab
 
-### Step 6. Start the challenge
+### Step 3. Start the tutorial
 
-Click **START SOLVING** on the lab page. A playground runs for 2 hours.
-All units use the playground `custom-jenkins-l-127630f8`.
+Click **START TUTORIAL** on the lab page. The playground runs for two
+hours. All units use the playground `custom-jenkins-l-127630f8`.
 
-Done when: the page shows the tabs **Jenkins**, **jenkins** and
-**docker**.
+Done when: the page shows the tabs `jenkins`, `target`, `docker` and
+`kubernetes`.
 
-### Step 7. Check the machines
+### Step 4. Build the application on `target`
 
-Run on **jenkins**:
+The startup task installs Go 1.27.3. Run on **target**:
 
 ```sh
-ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
-    -i ~/.ssh/jenkins laborant@docker whoami
-docker version
+export PATH=/usr/local/go/bin:$PATH
+go version
+cd ~
+git clone --depth 1 --branch 06_observability/01_monitoring_with_grafana_prometheus \
+    https://github.com/esauflores/cs406bkk-ai-assisted-devops.git myapp
+cd ~/myapp
+go mod tidy
+go build -o myapp main.go
+hostname -I
 ```
 
-Done when: the output shows `laborant` and a Docker client and server
-version. A failed startup task is a report to the instructor.
+`go mod tidy` adds the Prometheus client library to `go.mod` and
+`go.sum`.
 
-### Step 8. Seed the job and build
+Done when: the output shows `go version go1.27.3`, the build makes the
+file `myapp`, and the address of the machine is `172.16.0.3`.
 
-In the **Jenkins** tab, run **seedRemote** with **Build with
-Parameters**:
+A different address means Step 1 needs the new address in
+`config/prometheus.yaml`. Push the change and pull it on both machines.
 
-- `REPO`: `https://github.com/esauflores/cs406bkk-ai-assisted-devops.git`
-- `BRANCH`: `03_docker_101/02_docker_build_deploy`
+### Step 5. Start the application and call it
 
-Then open the new **myapp** job and click **Build Now**.
+```sh
+cd ~/myapp
+nohup ./myapp > /tmp/myapp.log 2>&1 &
+sleep 2
+curl http://localhost:4444/
+curl -s http://localhost:4444/metrics | grep api_
+```
 
-Done when: the build is `SUCCESS`. The console shows `Login Succeeded`,
-the pushed layers, one digest, and that same digest on the pull.
+The application runs in the background, because Prometheus reads it for a
+long time. The item runs it in the foreground; the effect is the same.
 
-### Step 9. Verify the container
+Done when: the first `curl` gives `{"hello":"world"}`, and the second
+gives `api_calls_total 1`.
+
+### Step 6. Start Grafana and Prometheus on `docker`
 
 Run on **docker**:
 
 ```sh
-curl -fsS http://localhost:4444/
-docker inspect --format '{{.State.Health.Status}}' cs406-app
-docker images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | head
+cd ~
+git clone --depth 1 --branch 06_observability/01_monitoring_with_grafana_prometheus \
+    https://github.com/esauflores/cs406bkk-ai-assisted-devops.git stack
+cd ~/stack
+docker compose up -d
+docker compose ps
 ```
 
-Done when: the response contains `"Name":"Hello"`, the health status is
-`healthy`, the image is below 50 MB, and the lab header shows
-**Tasks 3/3**. The challenge changes to `solved` by itself. It has no
-**COMPLETE** button.
+Done when: `docker compose ps` shows `grafana` and `prometheus` as
+`running`.
 
-### Step 10. Answer the questions
+A failure to pull an image is a network problem of the playground. Run
+`docker compose up -d` again.
 
-1. Pick one orchestrator (k8s, Compose, Swarm, ECS). What does it do
-   with a HEALTHCHECK signal?
-2. Optional third stretch, a digest pin: which failure does it prevent,
-   and which inconvenience does it add?
+### Step 7. Open the Grafana and Prometheus tabs
 
-## Submission
+The playground has the tabs **Grafana** and **Prometheus** next to the
+terminal tabs. They point to the ports 3000 and 9090 of the machine
+`docker`.
 
-The item gives the branch `challenge/docker-build-deploy` and a pull
-request into `main`. This project uses the item folder as the branch
-name: `03_docker_101/02_docker_build_deploy`. Send the pull request URL
-to Google Classroom.
+Click **Grafana**: the login page of Grafana opens. Click **Prometheus**:
+the Prometheus interface opens.
+
+Done when: the tab **Prometheus** shows the Prometheus interface, and the
+tab **Grafana** shows the login page.
+
+### Step 8. Add Prometheus as a data source
+
+In Grafana, sign in with `admin` / `admin` (the item gives these). Grafana
+13.0.2 asks for a new password: click **Skip**.
+
+1. Click **Connections** → **Data sources** → **Add data source**.
+2. Select **Prometheus**.
+3. **Prometheus server URL**: `http://prometheus:9090`.
+4. Click **Save & test**.
+
+Done when: the page shows `Successfully queried the Prometheus API.`
+
+The name `prometheus` is the Compose service name. Docker DNS gives the
+address of the container. A message about a DNS lookup means a wrong
+name, for example `promehteus`.
+
+### Step 9. See the target in Prometheus
+
+Open the URL of port 9090 and **Status** → **Targets**.
+
+Done when: the target `myapp` shows `UP`, and `Last scrape` is a few
+seconds old.
+
+A `DOWN` target shows its `lastError`. The usual causes: a wrong address
+in `config/prometheus.yaml`, or the application is not running on
+`target:4444`.
+
+### Step 10. Make a dashboard panel
+
+In Grafana:
+
+1. Click **Dashboards** → **New** → **New dashboard**.
+2. Click **Add** in the toolbar of the dashboard, then **Panel**.
+3. Click **Configure visualization**.
+4. In the query row, set **Data source** to `prometheus`.
+5. Set **Metric** to `api_calls_total`, then click **Run queries**.
+6. Click **Save**, type `myapp` as the title of the dashboard, then
+   **Save**.
+7. Set the time range to **Last 15 minutes** and the refresh to `5s`.
+
+The panel title stays `New panel`. The title field is in the options of
+the panel. A title is optional for the checkpoint.
+
+Then call the application 11 times on **target**:
+
+```sh
+for i in $(seq 11); do curl -s -o /dev/null http://localhost:4444/; done
+curl -s http://localhost:4444/metrics | grep api_
+```
+
+Done when: the panel shows a line that goes up, the counter is 11, and
+the header of the lab shows **Tasks 1/1**.
+
+### Step 11. Answer the questions
+
+1. What is the difference between a pull model (Prometheus scrapes
+   `/metrics`) and a push model (StatsD)?
+2. Why is a counter correct for API calls, and a gauge correct for
+   connected users?
+3. What is a histogram, and when is it better than a counter?
+4. Five replicas of the application expose `/metrics`. How does
+   Prometheus read all of them, and how does Grafana show them?
+5. Add three metrics for a production web service with the RED method.
+   Which incident question does each one answer?
+6. The counter goes from about 50 calls in a minute to zero. Name the
+   three most probable causes and how to tell them apart.
