@@ -1,0 +1,77 @@
+- name: Deploy myapp as a systemd service
+  hosts: targets
+  become: true
+  tasks:
+    - name: Read the Node.js version
+      ansible.builtin.command: node -v
+      register: node_version
+      changed_when: false
+      failed_when: false
+
+    - name: Install Node.js 24  # noqa: command-instead-of-module
+      ansible.builtin.shell: >
+        curl -fsSL https://deb.nodesource.com/setup_24.x -o /tmp/nodesource_setup.sh
+        && bash /tmp/nodesource_setup.sh
+        && apt-get install -y nodejs
+      when: not (node_version.stdout | default('')).startswith('v24')
+      changed_when: true
+
+    - name: Make the app directory
+      ansible.builtin.file:
+        path: /home/laborant/myapp
+        state: directory
+        owner: laborant
+        group: laborant
+        mode: '0755'
+
+    - name: Copy the app files
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../{{ item.src }}"
+        dest: /home/laborant/myapp/{{ item.dest }}
+        owner: laborant
+        group: laborant
+        mode: '0644'
+      loop:
+        - { src: src/index.js, dest: index.js }
+        - { src: package.json, dest: package.json }
+        - { src: package-lock.json, dest: package-lock.json }
+      notify: Restart myapp.service
+
+    - name: Install the dependencies
+      become: false
+      ansible.builtin.command:
+        cmd: npm ci --omit=dev
+        chdir: /home/laborant/myapp
+      changed_when: true
+
+    - name: Install the service unit
+      ansible.builtin.copy:
+        src: myapp.service
+        dest: /etc/systemd/system/myapp.service
+        mode: '0644'
+      notify: Restart myapp.service
+
+    - name: Start and enable the service
+      ansible.builtin.systemd:
+        name: myapp.service
+        daemon_reload: true
+        enabled: true
+        state: started
+
+    - name: Restart the service now if a file changed
+      ansible.builtin.meta: flush_handlers
+
+    - name: Wait until the app answers
+      ansible.builtin.uri:
+        url: http://localhost:4444/
+        return_content: true
+      register: result
+      until: result.status == 200 and '"name":"Hello"' in result.content
+      retries: 10
+      delay: 2
+
+  handlers:
+    - name: Restart myapp.service
+      ansible.builtin.systemd:
+        name: myapp.service
+        state: restarted

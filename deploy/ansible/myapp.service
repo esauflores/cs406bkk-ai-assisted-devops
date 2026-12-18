@@ -1,0 +1,12 @@
+[Unit]
+Description=Exam NodeJS app
+After=network.target
+
+[Service]
+User=laborant
+WorkingDirectory=/home/laborant/myapp
+ExecStart=/usr/bin/node /home/laborant/myapp/index.js
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
