@@ -10,8 +10,7 @@
 - Save the screenshots in `docs/img`.
 - If a step has no fix in this file, stop and report.
 
-- Status: not tested yet. An earlier version of this pipeline passed the
-  5 checks on 2026-12-18.
+- Status: Tested on 2026-12-18: 5/5 checks (build #3 on commit 24bae6a).
 - [Lab page](https://labs.iximiuz.com/challenges/devops-exam-cs406bkk26-998b838b)
 - The exam text is in [description.md](description.md).
 
@@ -556,6 +555,8 @@ if [ -f ~/.ssh/jenkins ]; then cat ~/.ssh/jenkins; else cat ~/.ssh/id_ed25519; f
 4. Set **ID** to `target-ssh` and **Username** to `laborant`.
 5. In **Private Key**, select **Enter directly** and click **Add**. Paste
    all lines of the key, from `-----BEGIN` to `-----END ...-----`.
+   Type or paste the key into the form field. Check that the field is not
+   empty before you click **Create**.
 6. Click **Create**.
 
 Done when: the credential list shows `target-ssh`.
@@ -647,6 +648,14 @@ Load the key of `jenkins` into an agent, then run the command again:
 ```sh
 eval "$(ssh-agent -s)" && ssh-add ~/.ssh/jenkins
 ```
+
+**`docker push` ... `timeout awaiting response headers`**
+
+`ttl.sh` is slow. Click **Build Now** again.
+
+**`Load key ... error in libcrypto` or `Permission denied (publickey)`**
+
+The key of `target-ssh` is empty or broken. Delete `target-ssh`, make it again with the full key (Step 3), then build again.
 
 **`ansible-playbook: command not found`**
 

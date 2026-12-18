@@ -1,0 +1,85 @@
+# Excerpt of Jenkins build exam #3 on commit 24bae6a (SUCCESS). Full log: not stored in the repo.
+Started by user admin
+Obtained Jenkinsfile from git https://github.com/esauflores/cs406bkk-ai-assisted-devops.git
+[Pipeline] Start of Pipeline
+[Pipeline] node
+Running on Jenkins in /var/lib/jenkins/jobs/exam/workspace
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Declarative: Checkout SCM)
+[Pipeline] checkout
+Selected Git installation does not exist. Using Default
+The recommended git tool is: NONE
+No credentials specified
+ > git rev-parse --resolve-git-dir /var/lib/jenkins/jobs/exam/workspace/.git # timeout=10
+Fetching changes from the remote Git repository
+ > git config remote.origin.url https://github.com/esauflores/cs406bkk-ai-assisted-devops.git # timeout=10
+Fetching upstream changes from https://github.com/esauflores/cs406bkk-ai-assisted-devops.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.43.0'
+ > git fetch --tags --force --progress -- https://github.com/esauflores/cs406bkk-ai-assisted-devops.git +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git rev-parse refs/remotes/origin/07_final_exam/01_final_exam^{commit} # timeout=10
+Checking out Revision 24bae6a58cc84e73570134c4993d5bc4fcb79450 (refs/remotes/origin/07_final_exam/01_final_exam)
+...
+[Pipeline] { (Trust hosts)
+...
++ mkdir -p /var/lib/jenkins/.ssh
++ ssh-keyscan -t ed25519 target docker
+# target:22 SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.20
+# docker:22 SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.20
+[Pipeline] }
+[Pipeline] // stage
+...
+[Pipeline] { (Test)
+...
+#11 exporting manifest list sha256:cf435b136bc00a334efa9262c9fe60ab4760d9834cc0aae2cd124268c2a8713e done
+#11 naming to ttl.sh/cs406bkk-exam-esauflores-3:2h-test done
+#11 unpacking to ttl.sh/cs406bkk-exam-esauflores-3:2h-test done
+#11 DONE 0.0s
+[Pipeline] }
+[Pipeline] // stage
+...
+[Pipeline] { (Build Image)
+...
+bfa7992920b6: Waiting
+3392742a949d: Pushed
+bfa7992920b6: Pushed
+2h: digest: sha256:d56c33ac1c8e0beeec380e5fd298949c448e7b7187942a6e4921e1ba0bb4dc58 size: 856
+[Pipeline] }
+[Pipeline] // stage
+...
+[Pipeline] { (Deploy target)
+...
+target                     : ok=10   changed=7    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // stage
+...
+[Pipeline] { (Deploy docker)
+...
+ Container myapp Waiting 
+ Container myapp Healthy 
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // stage
+...
+[Pipeline] { (Deploy kubernetes)
+...
+service/myapp   ClusterIP   10.43.155.220   <none>        4444/TCP   11s
+
+NAME                        READY   STATUS    RESTARTS   AGE
+pod/myapp-f78cd8df7-vjcnw   1/1     Running   0          11s
+[Pipeline] }
+[Pipeline] // stage
+...
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] End of Pipeline
+Finished: SUCCESS

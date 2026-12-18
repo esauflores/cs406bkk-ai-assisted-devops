@@ -1,0 +1,6 @@
+# Lab result 2026-12-18: Tasks 5/5, Challenge solved
+verify_target: passed
+verify_docker: passed
+verify_kubernetes: passed
+verify_kubernetes_deployment: passed
+verify_kubernetes_service: passed
